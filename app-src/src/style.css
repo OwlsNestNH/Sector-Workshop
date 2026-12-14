@@ -72,6 +72,7 @@ small,.small{font-size:.82rem;color:var(--muted)}
 .card-title{overflow-wrap:anywhere}.card p{margin:.35rem 0}
 .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:.38rem;margin:.86rem 0}
 .stat{text-align:center;background:#0e1b29;border-radius:6px;border:1px solid var(--edge);padding:.46rem .15rem;line-height:1.3}
+.stat:hover{background:#172c3b;border-color:var(--teal)}
 .stat strong{font:750 1.33rem/1.35 ui-monospace,monospace}.stat small{display:block;font-size:.73rem}
 .todo-list{padding-left:1.15rem;margin:.4rem 0 .68rem;color:var(--muted);font-size:.85rem}.todo-list li{margin:.31rem 0}
 .good{color:var(--green)}.warning{color:var(--orange)}
@@ -147,3 +148,5 @@ a.cite{text-underline-offset:.19em;color:var(--teal)}
 
 .beta-mark{font-size:.82rem;letter-spacing:.025em;vertical-align:.68em;background:#3a2d2b;border:1px solid #79584b;color:var(--orange);padding:.19rem .48rem;border-radius:30px;margin-left:.3rem}
 .hub-link{font-size:.86rem;text-decoration:none;padding:.46rem .62rem;border:1px solid var(--edge);border-radius:7px;color:var(--teal);white-space:nowrap}
+
+@media print{button.stat,button.stat:hover{background:#fff;color:#111;border-color:#bbb;box-shadow:none}button.stat:focus{outline:0}}

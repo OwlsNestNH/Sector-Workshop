@@ -315,8 +315,50 @@ function sectionHP(){
  (m.hp===null?'':'<p class="ruleline">d6: '+s.hpDie+' · CON '+E.sig(m.mods.CON)+' · '+m.hp+' maximum HP</p>')+
  '<p>Physical <strong>'+m.saves.Physical+'</strong> · Evasion <strong>'+m.saves.Evasion+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
 }
-function stat(k,v){return '<div class="stat"><strong>'+h(v??'—')+'</strong><small>'+h(k)+'</small></div>';}
-function summaryStats(){return '<div class="stats">'+stat('Hit points',m.hp)+stat('Armor class',m.ac)+stat('Base attack',E.sig(m.bab))+stat('Physical',m.saves.Physical)+stat('Evasion',m.saves.Evasion)+stat('Mental',m.saves.Mental)+stat('Strain max',m.strain)+stat('Effort',m.effort)+stat('Credits',m.start===null?null:fmt(m.cash))+'</div>';}
+const statHelp={
+ hp:['Hit points','Maximum hit points',['Maximum HP'],'pp. 17–18, 24, 52',
+  'How much damage you can take before you go down. Subtract damage from your current HP; reaching 0 makes you mortally wounded. This tile shows your starting maximum, not damage taken.',
+  'Roll starting hit points in Hit Points & Saves to fill this in.'],
+ ac:['Armor class','Armor Class (AC)',['Armor Class'],'pp. 25, 48, 64–65',
+  'The number an attacker must meet or beat on an attack roll to hit you. Higher AC is better. Armor, Dexterity, shields and some foci can change it.'],
+ bab:['Base attack','Base attack bonus',['Base attack bonus'],'pp. 17–18, 48',
+  'Your class-based bonus to attack rolls. It is only one part of your to-hit total: roll 1d20 and add this bonus, the relevant combat skill and attribute modifier, and applicable weapon modifiers.'],
+ physical:['Physical','Physical saving throw',['Physical save'],'pp. 24, 46',
+  'Resist poison, disease, radiation, or exhaustion. Roll 1d20 and meet or beat this number when the GM calls for a Physical save. Lower is better. A natural 1 fails; a natural 20 succeeds.'],
+ evasion:['Evasion','Evasion saving throw',['Evasion save'],'pp. 24, 46',
+  'Dodge an explosion or react to a sudden hazard. Roll 1d20 and meet or beat this number when the GM calls for an Evasion save. Lower is better. A natural 1 fails; a natural 20 succeeds.'],
+ mental:['Mental','Mental saving throw',['Mental save'],'pp. 24, 46',
+  'Resist psychic influence, hallucinations, or mind control. Roll 1d20 and meet or beat this number when the GM calls for a Mental save. Lower is better. A natural 1 fails; a natural 20 succeeds.'],
+ strain:['Strain max','Maximum System Strain',['Maximum System Strain'],'pp. 5, 32',
+  'The most System Strain your body can handle, equal to your Constitution score. Psychic healing, some drugs, and cyberware can add Strain. If a beneficial treatment would push you over this cap, it cannot help. This tile shows the cap, not accumulated Strain.'],
+ effort:['Effort','Maximum Effort',['Maximum Effort','Wild Effort'],'pp. 17–18, 22–23, 31, 34',
+  'The pool you commit to power psionic abilities. Available Effort drops while points are committed; the ability tells you when they return. This tile shows the maximum, not points currently available.',
+  'No Effort pool is set. Choose a psychic discipline or finish choosing a Wild Psychic Talent if your character has one.'],
+ credits:['Credits','Credits available',['Credits'],'pp. 24–25',
+  'The starting money you have left to spend after buying gear. Take a package with its included cash, or roll starting credits and subtract your purchases.',
+  'Choose a package or roll starting credits in Equipment to fill this in.']
+};
+function statValues(){
+ return {hp:m.hp,ac:m.ac,bab:E.sig(m.bab),physical:m.saves.Physical,evasion:m.saves.Evasion,mental:m.saves.Mental,
+  strain:m.strain,effort:m.effort,credits:m.start===null?null:fmt(m.cash)};
+}
+function showStatHelp(key,trigger){
+ if(!Object.prototype.hasOwnProperty.call(statHelp,key))return;
+ const [,title,calcLabels,pages,meaning,pending]=statHelp[key],value=statValues()[key];
+ const calculation=m.trace.find(entry=>calcLabels.includes(entry.label));
+ const items=['<li>'+h(meaning)+'</li>'];
+ if(value===null)items.push('<li><strong>Current value:</strong> Not set. '+h(pending)+'</li>');
+ else items.push('<li><strong>Current value:</strong> '+h(value)+'</li>');
+ if(calculation)items.push('<li><strong>How it’s calculated:</strong> '+h(calculation.value)+'</li>');
+ items.push('<li class="rule-note">Printed rulebook '+cited(pages)+'</li>');
+ openRules(title,items.join(''),trigger);
+}
+function summaryStats(){
+ return '<div class="stats">'+Object.entries(statValues()).map(([key,value])=>{
+  const [label,title]=statHelp[key];
+  return '<button type="button" class="stat" data-action="stat-help" data-stat="'+key+'" aria-haspopup="dialog" title="'+h('Explain '+title)+'" aria-label="'+h(label+': '+(value??'not set')+'. Open explanation')+'"><strong>'+h(value??'—')+'</strong><small>'+h(label)+'</small></button>';
+ }).join('')+'</div>';
+}
 const classLabel=k=>!k?'No class yet':k.includes(' / ')?'Adventurer · '+k:k;
 function sidebar(){
  const checks=m.checks.filter(x=>x.kind==='required'), extra=m.checks.filter(x=>x.kind!=='required');
@@ -465,6 +507,7 @@ document.addEventListener('click',ev=>{
  const idx=Number(b.dataset.index);
  switch(b.dataset.action){
  case 'info':ev.preventDefault();ev.stopPropagation();showRules(b.dataset.info,b);break;
+ case 'stat-help':showStatHelp(b.dataset.stat,b);break;
  case 'attribute-info':showAttributeRules(b.dataset.attr,b);break;
  case 'topic-details':showTopic(b.dataset.kind,b.dataset.topic,b);break;
  case 'catalog-details':{const key=$('#gear-item')?.value;if(key)showTopic('gear',key,b);break;}

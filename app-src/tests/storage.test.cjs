@@ -112,3 +112,43 @@ test('bundled creator names the draft in confirmation and opens a fresh blank af
  assert.notEqual(states[0].id,'last'); assert.equal(states[0].identity.name,'');
  assert.match(el('#notice').textContent,/Deleted Last Draft/);
 });
+test('both summary views offer nine stat popups with values, references, and meaningful blanks',()=>{
+ const disk=fake();
+ const file=fs.readFileSync(__dirname+'/../dist/index.html','utf8');
+ const bundle=[...file.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+ const handlers={},nodes=new Map();let shown=0,focused=false,returnFocus;
+ const el=k=>{if(!nodes.has(k))nodes.set(k,{innerHTML:'',textContent:'',classList:{toggle(){}},addEventListener(kind,fn){if(k==='#rules-dialog'&&kind==='close')returnFocus=fn;},setAttribute(){},focus(){},showModal(){shown++;}});return nodes.get(k);};
+ const document={body:el('body'),activeElement:null,querySelector:el,querySelectorAll:()=>[],addEventListener:(kind,cb)=>{handlers[kind]=cb;}};
+ const ctx=vm.createContext({document,window:{addEventListener(){}},localStorage:disk});
+ bundle.forEach(js=>vm.runInContext(js,ctx));
+ const click=(data)=>handlers.click({target:{closest:()=>({dataset:data,focus(){focused=true;}})}});
+ const cfg=[
+ ['hp','Maximum hit points',/Not set.*Roll starting hit points/],
+ ['ac','Armor Class (AC)',/Current value:<\/strong> 10.*How it’s calculated/],
+ ['bab','Base attack bonus',/Current value:<\/strong> \+0/],
+ ['physical','Physical saving throw',/Resist poison.*1d20.*Lower is better/],
+ ['evasion','Evasion saving throw',/Dodge an explosion.*1d20/],
+ ['mental','Mental saving throw',/Resist psychic influence.*1d20/],
+ ['strain','Maximum System Strain',/cap, not accumulated Strain/],
+ ['effort','Maximum Effort',/No Effort pool is set/],
+ ['credits','Credits available',/Choose a package or roll starting credits/]
+ ];
+ const sidebar=el('#sidebar').innerHTML;
+ click({view:'sheet'});
+ const sheet=el('#sheet-panel').innerHTML;
+ for(const [key,title,reason] of cfg){
+  for(const area of [sidebar,sheet])assert.ok(area?.includes('data-stat="'+key+'"'),key);
+  click({action:'stat-help',stat:key});
+  assert.equal(el('#rules-title').textContent,title);
+  const html=el('#rules-refs').innerHTML;
+  assert.match(html,reason);assert.match(html,/Printed rulebook/);assert.doesNotMatch(html,/<a\b/);
+ }
+ assert.equal(shown,9);
+ returnFocus();assert.equal(focused,true);
+ handlers.change({target:{id:'',value:'Warrior',dataset:{field:'class'}}});
+ click({action:'stat-help',stat:'bab'});
+ assert.match(el('#rules-refs').innerHTML,/Current value:<\/strong> \+1/);
+ handlers.change({target:{id:'',value:'Scout',dataset:{field:'pack'}}});
+ click({action:'stat-help',stat:'credits'});
+ assert.match(el('#rules-refs').innerHTML,/Current value:<\/strong> 25.*25 credits included/);
+});
