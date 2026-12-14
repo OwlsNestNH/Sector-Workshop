@@ -52,6 +52,11 @@
 <dialog id="rules-dialog" aria-labelledby="rules-title">
  <div class="modal-head"><p class="kicker">CORE RULEBOOK REFERENCE</p><h2 id="rules-title"></h2></div>
  <ul class="rules-list" id="rules-refs"></ul>
+ <div id="rules-page-note" class="page-note" hidden>
+  <h3 id="rules-page-heading" tabindex="-1"></h3>
+  <ul class="rules-list" id="rules-page-body"></ul>
+  <button type="button" id="rules-page-back" class="secondary">Back to references</button>
+ </div>
  <div class="actions modal-actions"><button type="button" id="rules-close" class="primary">Close</button></div>
 </dialog>
 <input type="file" id="import-file" accept=".json,application/json" hidden>

@@ -117,6 +117,45 @@ const gear={
  'Thunder Gun':'An advanced weapon with extra damage on a raw hit roll of 16 or higher; the extra damage also applies to objects.',
  'Distortion Cannon':'A pretech weapon capable of defeating some solid cover when a target’s exact position is known.'
 };
-const api={skills,foci,gear};
+// Original quick-reference wording, keyed to printed Revised Edition pages.
+const pages=[
+ [3,5,'Character creation','Decide who your character is and what they want. The creation checklist takes you from attributes and background to class, gear, and final scores.'],
+ [6,6,'Attributes','Use the standard array or roll 3d6 in order. After rolling, you may replace one score with 14. Checks use the modifier, not the raw score. A score of 14 gives +1.'],
+ [7,8,'Skills','Rank 0 means trained. For an ordinary check, roll 2d6, add skill rank and the GM’s chosen attribute modifier. If the GM allows an untrained check, use −1.'],
+ [9,15,'Background training','Take the background’s free skill, then take the quick picks, choose two Learning entries, or roll three times using the Growth and Learning tables. Growth can increase attributes; a second grant of a skill can raise it from rank 0 to 1.'],
+ [16,18,'Classes','Expert emphasizes noncombat skills, Psychic grants disciplines, and Warrior gets combat benefits. Adventurers combine two partial classes and get only the benefits listed for those partial classes.'],
+ [19,23,'Foci','Everyone gets a starting focus. Expert and Warrior options grant an additional qualifying focus. If a focus grants a skill you already have at rank 0, that skill normally rises to rank 1.'],
+ [24,25,'Final touches and starting gear','Pick one last non-psychic skill as a hobby. Roll starting HP and derive saves. For gear, take a package or roll 2d6 × 100 credits and shop; the methods are alternatives.'],
+ [29,31,'Psionic disciplines and Effort','Knowing a discipline grants its core technique. Check the power for how long to commit Effort: while in use, for the scene, or for the day. A tied-up point is unavailable for other powers.'],
+ [32,33,'Biopsionics','Biopsionics works on living bodies. Psychic Succor heals damage. The recipient may take System Strain, and beneficial treatments cannot take them past their Constitution score.'],
+ [34,35,'Metapsionics','Metapsionics concerns other psychic powers. Its core technique can detect visible uses of psionics at rank 0; rank 1 raises maximum Effort by one.'],
+ [36,37,'Precognition','Oracle gives a glimpse of a possible future. Ask about a specific course of action rather than expecting a complete prediction.'],
+ [38,39,'Telekinesis','Telekinetic Manipulation moves objects at a distance. The technique’s limits depend on rank and Effort, and stronger applications are separate techniques.'],
+ [40,41,'Telepathy','Telepathic Contact reaches another mind. How much information can be read depends on rank, and additional techniques cover other uses of that contact.'],
+ [42,43,'Teleportation','Personal Apportation moves the psychic to another place. Range depends on rank, and carrying or moving other people is not inferred from the base power.'],
+ [46,46,'Saving throws','Roll 1d20 against the listed target: Physical for bodily hazards, Evasion for danger you can dodge, and Mental for attacks on your mind. Meet or beat the target; natural 1 fails and natural 20 succeeds.'],
+ [47,47,'Skill checks','The GM calls for a roll when the outcome is uncertain and matters. For a normal check, add 2d6, the relevant skill, and a fitting attribute modifier, then compare to the difficulty.'],
+ [48,49,'Combat and attack rolls','An attack typically uses a Main Action. Add base attack, the relevant skill and attribute modifier to 1d20, plus any applicable weapon modifiers. A total at least as high as the target’s AC hits.'],
+ [51,52,'Injury and combat','Damage reduces current HP. At 0 HP, a PC is usually mortally wounded and needs prompt stabilization. Check the combat rules for the specific attack or maneuver.'],
+ [61,61,'Carrying capacity','Readied items are immediately accessible; stowed items need more time to retrieve. The normal limits use Strength: half the score rounded down for readied gear, and the full score for stowed gear.'],
+ [64,65,'Armor and shields','Worn armor sets your base AC. A shield can provide a minimum base AC or improve equally good or better AC when it applies. Then include the Dexterity modifier.'],
+ [66,67,'Ranged weapons','Use the weapon’s listed range, magazine, and damage. At long range, subtract 2 from the attack roll. Energy weapons add +1 to hit.'],
+ [68,68,'Melee weapons','Some melee weapons deal Shock even on a miss when the target’s AC is low enough. A weapon marked Shock 2/AC 15 can do 2 Shock against AC 15 or less before modifiers.'],
+ [69,69,'Heavy weapons','Heavy weapons may require a mount, crew, or special setup. Use the weapon’s own entry instead of assuming it can be carried and fired like a rifle.'],
+ [70,73,'Field equipment','Check an item’s price, tech level, and encumbrance. Some small items can share a stowed encumbrance unit in the bundle sizes listed in the rules.'],
+ [90,90,'Personal gear modifications','A modification can change what existing gear does; it is not a new item for free. Check the Fix rank, parts, and cost for the specific modification before installing it.']
+];
+const statPages={
+ hp:'Roll the starting d6 and add CON. This tool uses the Final Touches order: floor that total at 1 before adding Warrior and Die Hard bonuses. The Warrior class entry puts its +2 inside the roll before the floor. Use the GM’s ruling if it differs.',
+ ac:'Example: AC 13 armor with DEX +1 gives AC 14 before any applicable shield. An attacker with a final attack roll of 14 hits; 13 misses.',
+ bab:'Example: 12 on the die plus base attack +1, Shoot-1, and DEX +1 totals 15 before weapon modifiers. The base attack box shows only the +1.',
+ physical:'Example: if your Physical save is 14, a roll of 14–20 succeeds and 1–13 fails. At level 1 the target is 15 minus the better of STR and CON modifiers.',
+ evasion:'Example: if your Evasion save is 15, roll 15 or higher to avoid or reduce a blast when the GM calls for a save. At level 1 the target is 15 minus the better of DEX and INT modifiers.',
+ mental:'Example: if your Mental save is 13, roll 13 or higher to resist a mental effect when the GM calls for a save. At level 1 the target is 15 minus the better of WIS and CHA modifiers.',
+ strain:'Example: with CON 11 and 10 current Strain, a beneficial treatment adding 1 can work; a treatment adding 2 would go over the cap. A good night’s rest normally removes one point of recoverable Strain.',
+ effort:'Example: if maximum Effort is 2 and you commit 1 for the scene, only 1 remains free until that scene ends. Full and partial Psychics have at least 1 base Effort before bonuses. Wild Psychic Talent follows its own focus rules.',
+ credits:'Example: starting-credit dice of 3 and 4 give 700 credits. Spending 200 leaves 500. If you choose a package instead, start with the cash included in that package.'
+};
+const api={skills,foci,gear,pages,statPages};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.SWNHelp=api;
 })(globalThis);

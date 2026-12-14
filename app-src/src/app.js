@@ -32,7 +32,10 @@ function psiChips(){
  if(m.wild)techniques.push(details('skill',m.wild.discipline,m.wild.name));
  return names.length+techniques.length?'<div class="chips">'+names.concat(techniques).join('')+'</div>':'';
 }
-const cited=p=>p?'<span class="cite">'+h(p)+'</span>':'';
+const bookPagePattern=/^pp?\.\s*\d+(?:\s*[-–,]\s*\d+)*$/i;
+const cited=(p,kind='',topic='')=>!p?'':bookPagePattern.test(p.trim())
+ ?'<button type="button" class="cite cite-button" data-action="page-rule" data-page="'+h(p)+'" data-kind="'+h(kind)+'" data-topic="'+h(topic)+'" aria-haspopup="dialog" title="Read a short rule summary for '+h(p)+'">'+h(p)+'</button>'
+ :'<span class="cite">'+h(p)+'</span>';
 const referenceNotes={
  Identity:[['Hero goals and the character concept','p. 3'],['Homeworld, background, and setting approval','p. 9'],['Final touches and starting languages','p. 24']],
  Attributes:[['Arrange the standard array or roll six ordered 3d6 groups; only rolled characters may replace a score with 14','p. 6'],['Growth bonuses, permitted attributes, and the score cap of 18','p. 9']],
@@ -52,6 +55,7 @@ const attributeExamples={
  CHA:[['Talk','Persuade, charm, or bluff someone.'],['Lead','Rally people or convince them to follow your direction.'],['Connect or Perform','Make a contact, call in a favor, or win over a crowd.']],
 };
 function openRules(title,body,trigger){
+ clearPageNote();
  $('#rules-title').textContent=title;
  $('#rules-refs').innerHTML=body;
  const dialog=$('#rules-dialog');dialog.showModal();$('#rules-close').focus();
@@ -68,7 +72,7 @@ function showAttributeRules(key,trigger){
 function showTopic(kind,key,trigger){
  const valid=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const li=(title,content)=>'<li>'+(title?'<strong>'+h(title)+':</strong> ':'')+h(content)+'</li>';
- const book=p=>'<li class="rule-note">Printed rulebook '+cited(p)+'</li>';
+ const book=p=>'<li class="rule-note">Printed rulebook '+cited(p,kind,key)+'</li>';
  let html='',title=key;
  if(kind==='skill'&&valid(H.skills,key)){
   const ps=D.psionics[key],rank=(ps?m.psychic:m.skills)[key];
@@ -90,7 +94,7 @@ function showTopic(kind,key,trigger){
   H.foci[name].forEach((line,i)=>{html+=li(name==='Unique Gift'?'Ruling '+(i+1):'Rank '+(i+1),line);});
   if(name==='Unique Gift'&&s.picks.gift)html+=li('Your approved effect',s.picks.gift);
   html+=book('p. '+D.foci[name][2]);
-  if(name==='Tinker')html+=li('Personal gear modification',D.source.crossReferences.tinker+' (PDF page '+(90+D.source.pdfPageOffset)+').');
+  if(name==='Tinker')html+='<li>Personal gear modification: '+cited('p. 90')+'</li>';
  }else if(kind==='gear'&&valid(D.catalog,key)){
   const x=D.catalog[key], owned=m.items.filter(i=>i.name===key), w=m.weapons.find(k=>k.name===key);
   const generic=x.kind==='weapon'?(x.skill==='Shoot'?'Ranged weapon.':'Close-combat weapon.'):x.kind==='shield'?'A shield provides defensive cover.':x.kind==='armor'?'Protective equipment. Only one worn suit sets your base AC.':'Personal equipment.';
@@ -110,6 +114,56 @@ function showTopic(kind,key,trigger){
   html+=book('p. '+x.page);
  }else return;
  openRules(title,html,trigger);
+}
+let pageOpener=null;
+function clearPageNote(restore=false){
+ const target=pageOpener;pageOpener=null;
+ if(target){
+  target.setAttribute('aria-expanded','false');
+  if(restore)target.focus();
+ }
+ const panel=$('#rules-page-note');
+ if(panel)panel.hidden=true;
+}
+function pageNotes(p,kind,topic){
+ const owns=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+ if(kind==='stat'&&owns(H.statPages,topic))return [[statHelp[topic][1],H.statPages[topic]]];
+ if(kind==='focus'){
+  const name=topic.split(': ')[0];
+  if(owns(H.foci,name))return [[name+' · rank 1',H.foci[name][0]]];
+ }
+ if(kind==='skill'&&owns(H.skills,topic)&&!owns(D.psionics,topic))return [[topic,H.skills[topic]]];
+ if(kind==='gear'&&owns(D.catalog,topic)){
+  const gear=D.catalog[topic];
+  if(owns(H.gear,topic))return [[topic,H.gear[topic]]];
+  if(gear.kind==='weapon'){
+   const rule=gear.range?'Compare distance with the listed normal and maximum ranges.':'Check the listed Shock and AC threshold before applying damage from a miss.';
+   return [[topic,'Base damage '+gear.dmg+'. '+rule]];
+  }
+ }
+ const selected=p.replace(/^pp?\.\s*/i,'').split(',').map(piece=>piece.trim().split(/[-–]/).map(Number));
+ if(kind==='skill'&&owns(D.psionics,topic)){
+  const from=D.psionics[topic].page;
+  return H.pages.filter(([a])=>a===from).map(([, ,title,body])=>[title,body]);
+ }
+ if(/29\s*[-–]\s*43/.test(p))return [['Psionics','A trained psychic discipline grants its core technique. As the discipline improves, choose techniques for that discipline. Follow the ability’s rules for committing and recovering Effort.']];
+ return H.pages.filter(([a,b])=>selected.some(([start,end=start])=>start<=b&&end>=a)).slice(0,3).map(([, ,title,body])=>[title,body]);
+}
+function showPageNote(trigger){
+ const {page,kind='',topic=''}=trigger.dataset;
+ if(!page||!bookPagePattern.test(page))return;
+ const inside=Boolean(trigger.closest('#rules-dialog'));
+ if(inside&&pageOpener===trigger){clearPageNote(true);return;}
+ const notes=pageNotes(page,kind,topic);
+ if(!notes.length)return;
+ const body=notes.map(([title,rule])=>'<li><strong>'+h(title)+':</strong> '+h(rule)+'</li>').join('');
+ if(!inside){openRules('Rule summary · '+page,body,trigger);return;}
+ clearPageNote();
+ pageOpener=trigger;trigger.setAttribute('aria-expanded','true');
+ const panel=$('#rules-page-note');
+ $('#rules-page-heading').textContent='Rule summary · '+page;
+ $('#rules-page-body').innerHTML=body;
+ panel.hidden=false;$('#rules-page-heading').focus();
 }
 function showRules(name,trigger){
  const references=[...(referenceNotes[name]??[])];
@@ -271,7 +325,7 @@ function sectionClass(){
 }
 function sectionFoci(){
  const f=m.slots.map((label,i)=>selectLabel(label,'focus:'+i,s.foci[i],fociNames(label))+
-  (D.foci[s.foci[i]]?'<p class="ruleline">'+details('focus',s.foci[i],s.foci[i]+' details','topic-name')+' · '+h(D.foci[s.foci[i]][3])+' '+cited('p. '+D.foci[s.foci[i]][2])+'</p>':'')).join('');
+  (D.foci[s.foci[i]]?'<p class="ruleline">'+details('focus',s.foci[i],s.foci[i]+' details','topic-name')+' · '+h(D.foci[s.foci[i]][3])+' '+cited('p. '+D.foci[s.foci[i]][2],'focus',s.foci[i])+'</p>':'')).join('');
  const tags=Object.entries(m.focus).map(([n,v])=>n+' '+v);
  return section('Foci',tags.join(' · ')||m.slots.length+' focus slot'+(m.slots.length===1?'':'s'),
   help('One general focus plus class bonus slots where applicable. A qualifying second pick can raise the same focus to rank 2. The GM decides uncertain combat classifications.','pp. 19–23')+
@@ -289,7 +343,7 @@ function equipmentRows(print=false){
  if(!m.items.length)return '<p class="help">No equipment selected.</p>';
  return '<div class="table-scroll"><table><thead><tr><th scope="col">Gear</th><th scope="col">Qty</th><th scope="col">Carry</th><th scope="col">Enc.</th>'+
         (!print&&s.equipmentMode==='buy'?'<th scope="col">Remove</th>':'')+'</tr></thead><tbody>'+
-   m.items.map(x=>'<tr><td>'+details('gear',x.name,x.name,'topic-name')+(x.equipped?'<br><span class="small">Equipped</span>':'')+(print&&x.page?' <span class="item-ref">'+cited('p. '+x.page)+'</span>':'')+'</td><td>'+x.qty+'</td><td>'+
+   m.items.map(x=>'<tr><td>'+details('gear',x.name,x.name,'topic-name')+(x.equipped?'<br><span class="small">Equipped</span>':'')+(print&&x.page?' <span class="item-ref">'+cited('p. '+x.page,'gear',x.name)+'</span>':'')+'</td><td>'+x.qty+'</td><td>'+
       (print||x.equipped?h(x.place):sel('place:'+x.id,x.place,['Ready','Stowed','Not carried'],null,'aria-label="Carry position for '+h(x.name)+'"'))+
       '</td><td>'+x.load+'</td>'+(!print&&s.equipmentMode==='buy'?'<td>'+button('Remove','remove',{extra:'data-id="'+h(x.id)+'" aria-label="Remove '+h(x.name)+'"'})+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
 }
@@ -316,12 +370,12 @@ function sectionHP(){
  '<p>Physical <strong>'+m.saves.Physical+'</strong> · Evasion <strong>'+m.saves.Evasion+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
 }
 const statHelp={
- hp:['Hit points','Maximum hit points',['Maximum HP'],'pp. 17–18, 24, 52',
+ hp:['Hit points','Maximum hit points',['Maximum HP'],'pp. 17–18, 24, 51',
   'How much damage you can take before you go down. Subtract damage from your current HP; reaching 0 makes you mortally wounded. This tile shows your starting maximum, not damage taken.',
   'Roll starting hit points in Hit Points & Saves to fill this in.'],
- ac:['Armor class','Armor Class (AC)',['Armor Class'],'pp. 25, 48, 64–65',
+ ac:['Armor class','Armor Class (AC)',['Armor Class'],'pp. 25, 49, 64–65',
   'The number an attacker must meet or beat on an attack roll to hit you. Higher AC is better. Armor, Dexterity, shields and some foci can change it.'],
- bab:['Base attack','Base attack bonus',['Base attack bonus'],'pp. 17–18, 48',
+ bab:['Base attack','Base attack bonus',['Base attack bonus'],'pp. 17–18, 49',
   'Your class-based bonus to attack rolls. It is only one part of your to-hit total: roll 1d20 and add this bonus, the relevant combat skill and attribute modifier, and applicable weapon modifiers.'],
  physical:['Physical','Physical saving throw',['Physical save'],'pp. 24, 46',
   'Resist poison, disease, radiation, or exhaustion. Roll 1d20 and meet or beat this number when the GM calls for a Physical save. Lower is better. A natural 1 fails; a natural 20 succeeds.'],
@@ -350,7 +404,7 @@ function showStatHelp(key,trigger){
  if(value===null)items.push('<li><strong>Current value:</strong> Not set. '+h(pending)+'</li>');
  else items.push('<li><strong>Current value:</strong> '+h(value)+'</li>');
  if(calculation)items.push('<li><strong>How it’s calculated:</strong> '+h(calculation.value)+'</li>');
- items.push('<li class="rule-note">Printed rulebook '+cited(pages)+'</li>');
+ items.push('<li class="rule-note">Printed rulebook '+cited(pages,'stat',key)+'</li>');
  openRules(title,items.join(''),trigger);
 }
 function summaryStats(){
@@ -389,7 +443,7 @@ function audit(){
 }
 function weaponRows(){
  return '<div class="table-scroll"><table><thead><tr><th>Weapon</th><th>Attack</th><th>Damage</th><th>Shock</th><th>Range / magazine</th></tr></thead><tbody>'+
- m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.name,'topic-name')+(w.page?' <span class="item-ref">'+cited('p. '+w.page)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
+ m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.name,'topic-name')+(w.page?' <span class="item-ref">'+cited('p. '+w.page,'gear',w.name)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function sheet(){
  return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+'</p>'+
@@ -508,6 +562,7 @@ document.addEventListener('click',ev=>{
  switch(b.dataset.action){
  case 'info':ev.preventDefault();ev.stopPropagation();showRules(b.dataset.info,b);break;
  case 'stat-help':showStatHelp(b.dataset.stat,b);break;
+ case 'page-rule':ev.preventDefault();ev.stopPropagation();showPageNote(b);break;
  case 'attribute-info':showAttributeRules(b.dataset.attr,b);break;
  case 'topic-details':showTopic(b.dataset.kind,b.dataset.topic,b);break;
  case 'catalog-details':{const key=$('#gear-item')?.value;if(key)showTopic('gear',key,b);break;}
@@ -567,6 +622,7 @@ $('#import-file').addEventListener('change',async e=>{
  catch(err){reportError(err);}finally{e.target.value='';}
 });
 $('#rules-close').addEventListener('click',()=>$('#rules-dialog').close());
+$('#rules-page-back').addEventListener('click',()=>clearPageNote(true));
 $('#rules-reference').textContent='Rules reference: '+D.source.label;
 persist();render();
 })(globalThis.SWNData,globalThis.SWNEngine,globalThis.SWNHelp,globalThis.SWNDraftStore);

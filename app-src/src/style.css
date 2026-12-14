@@ -150,3 +150,7 @@ a.cite{text-underline-offset:.19em;color:var(--teal)}
 .hub-link{font-size:.86rem;text-decoration:none;padding:.46rem .62rem;border:1px solid var(--edge);border-radius:7px;color:var(--teal);white-space:nowrap}
 
 @media print{button.stat,button.stat:hover{background:#fff;color:#111;border-color:#bbb;box-shadow:none}button.stat:focus{outline:0}}
+
+button.cite-button{display:inline;min-height:0;background:none;border:0;padding:.16rem .17rem;color:var(--teal);text-decoration:underline;text-underline-offset:.19em;border-radius:3px}
+button.cite-button:hover{color:white;background:#243e4b}.page-note{padding:.65rem .8rem;border:1px solid var(--edge);border-radius:7px;background:var(--bg);margin:.7rem 0}.page-note h3{margin:.1rem 0}.page-note .rules-list{margin:.35rem 0 .65rem}
+@media print{button.cite-button,button.cite-button:hover{color:#333!important;background:none;text-decoration:none;padding:0}}

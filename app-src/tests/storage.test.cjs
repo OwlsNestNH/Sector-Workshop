@@ -152,3 +152,32 @@ test('both summary views offer nine stat popups with values, references, and mea
  click({action:'stat-help',stat:'credits'});
  assert.match(el('#rules-refs').innerHTML,/Current value:<\/strong> 25.*25 credits included/);
 });
+test('printed references reveal original short rules inside the app, preserve the existing dialog, and return focus',()=>{
+ const disk=fake(),nodes=new Map(),events={},direct={};
+ const file=fs.readFileSync(__dirname+'/../dist/index.html','utf8');
+ assert.match(file,/id="rules-page-note"/);
+ const bundle=[...file.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);let shown=0;
+ const el=k=>{if(!nodes.has(k))nodes.set(k,{innerHTML:'',textContent:'',hidden:true,classList:{toggle(){}},focus(){},setAttribute(){},showModal(){shown++;},addEventListener(kind,cb){direct[k+':'+kind]=cb;}});return nodes.get(k);};
+ const document={body:el('body'),activeElement:null,querySelector:el,querySelectorAll:()=>[],addEventListener:(k,cb)=>{events[k]=cb;}};
+ const ctx=vm.createContext({document,window:{addEventListener(){}},localStorage:disk});
+ bundle.forEach(js=>vm.runInContext(js,ctx));
+ function click(b){events.click({target:{closest:()=>b},preventDefault(){},stopPropagation(){}});}
+ click({dataset:{action:'stat-help',stat:'physical'}});
+ const info=el('#rules-refs').innerHTML;
+ assert.match(info,/data-page="pp\. 24, 46"/);
+ const attrs={};let focused=false;
+ const ref={dataset:{action:'page-rule',page:'pp. 24, 46',kind:'stat',topic:'physical'},
+  closest:()=>el('#rules-dialog'),setAttribute(k,v){attrs[k]=v;},focus(){focused=true;}};
+ click(ref);
+ assert.equal(shown,1);
+ assert.equal(el('#rules-title').textContent,'Physical saving throw');
+ assert.equal(el('#rules-refs').innerHTML,info);
+ assert.match(el('#rules-page-body').innerHTML,/14–20 succeeds/);
+ assert.equal(el('#rules-page-note').hidden,false);assert.equal(attrs['aria-expanded'],'true');
+ direct['#rules-page-back:click']();
+ assert.equal(el('#rules-page-note').hidden,true);assert.equal(focused,true);
+ click({...ref,closest:()=>null,dataset:{action:'page-rule',page:'pp. 4, 6'}});
+ assert.equal(shown,2);
+ assert.match(el('#rules-refs').innerHTML,/standard array or roll 3d6/);
+ assert.doesNotMatch(el('#rules-refs').innerHTML,/href|iframe/);
+});
