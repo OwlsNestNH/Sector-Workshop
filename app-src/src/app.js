@@ -126,9 +126,22 @@ const section=(name,tail,b)=>'<details class="section" data-section="'+h(name)+'
 const fociNames=sclass=>Object.entries(D.foci).filter(([n,[group]])=>(sclass==='General focus'||(sclass==='Expert bonus'&&group==='general')||(sclass==='Warrior bonus'&&group==='combat'))&&(n!=='Psychic Training'||s.className.includes('Psychic'))&&(n!=='Wild Psychic Talent'||!s.className.includes('Psychic'))).map(([n])=>n);
 const optionsFor=q=>q.opts.map(o=>[o,{A:'+1 any attribute',M:'+2 mental attributes',P:'+2 physical attributes',Combat:'Any combat skill',Any:'Any non-psychic skill'}[o]??labels[o]??o]);
 const choices=(name)=>{const x=m.pending.filter(v=>v.section===name);return x.length?'<div class="choices">'+x.map(q=>selectLabel(q.label,'pick:'+q.key,q.value,optionsFor(q))).join('')+'</div>':'';};
+function afterDraftDeletion(latest){
+ if(manual){manual=null;$('#dice-dialog').close();}
+ const first=Object.keys(latest.states)[0];
+ const keep=latest.states[latest.prefs.active]?latest.prefs.active:first;
+ s=keep?latest.states[keep]:E.initial();basis=latest.versions[s.id]??null;savedState=basis?JSON.stringify(s):null;
+ refreshDrafts(latest);opened=new Set(['Identity','Attributes']);persist();showView('build');render();
+}
+function handleDeletedElsewhere(){
+ if(!store?.deleted(s.id,basis))return false;
+ afterDraftDeletion(store.load());status('This draft was deleted in another tab.');
+ return true;
+}
 function persist(){
  try{
   if(!store)throw Error('Local storage is unavailable.');
+  if(handleDeletedElsewhere())return false;
   if(JSON.stringify(s)!==savedState){
    const saved=store.save(s,basis);
    const latest=store.load();
@@ -138,7 +151,10 @@ function persist(){
    refreshDrafts(latest);
   }
   store.prefs(s.id,memory.dice);storageOkay=true;
- }catch{storageOkay=false;}
+ }catch{
+  try{if(handleDeletedElsewhere())return false;}catch{}
+  storageOkay=false;
+ }
  memory.states[s.id]=s;memory.active=s.id;
 }
 function refreshDrafts(latest){
@@ -156,7 +172,7 @@ function renderDraftPicker(){
 }
 function reportError(e){status(e?.message??String(e),true);}
 function record(a,redraw=true){
- try{s=E.apply(s,a);persist();status('');render(redraw);return true;}
+ try{s=E.apply(s,a);if(persist()===false)return false;status('');render(redraw);return true;}
  catch(e){reportError(e);return false;}
 }
 function showView(id){
@@ -392,12 +408,14 @@ function sampleDraft(which){
  openDraft(next,origin);
 }
 function openDraft(next,origin=null){
- persist();s=next;basis=origin;savedState=origin?JSON.stringify(s):null;
+ persist();
+ if(store?.deleted(next.id,origin)){status('That draft was deleted in another tab.');return;}
+ s=next;basis=origin;savedState=origin?JSON.stringify(s):null;
  opened=new Set(['Identity','Attributes']);status('');persist();showView('build');render();
 }
 window.addEventListener('storage',ev=>{
  if(!store?.watches(ev.key))return;
- try{refreshDrafts(store.load());renderDraftPicker();$('#sidebar').innerHTML=sidebar();}catch{}
+ try{if(handleDeletedElsewhere())return;refreshDrafts(store.load());renderDraftPicker();$('#sidebar').innerHTML=sidebar();}catch{}
 });
 document.addEventListener('toggle',ev=>{
  const n=ev.target;if(n.matches?.('details[data-section]')){if(n.open)opened.add(n.dataset.section);else opened.delete(n.dataset.section);}
@@ -431,6 +449,14 @@ document.addEventListener('click',ev=>{
  const b=ev.target.closest('button');if(!b)return;
  if(b.dataset.view){showView(b.dataset.view);return;}
  if(b.dataset.dice){memory.dice=b.dataset.dice;persist();render();return;}
+ if(b.id==='delete-draft'){
+  if(!store||!basis){reportError(Error('This character is not saved in this browser.'));return;}
+  const id=s.id,origin=basis;
+  const title=s.identity.name.trim()||$('#draft-select').selectedOptions?.[0]?.textContent||'Untitled character';
+  if(!window.confirm('Permanently delete "'+title+'" from this browser? This cannot be undone.'))return;
+  try{store.remove(id,origin);afterDraftDeletion(store.load());status('Deleted '+title+'.');$('#draft-select').focus();}catch(e){reportError(e);}
+  return;
+ }
  if(b.id==='new'){openDraft(E.initial());status('New character started. Previous drafts remain in the menu.');return;}
  if(b.id==='all-open'||b.id==='all-close'){
   const open=b.id==='all-open';for(const el of $$('[data-section]')){el.open=open;if(open)opened.add(el.dataset.section);else opened.delete(el.dataset.section);}

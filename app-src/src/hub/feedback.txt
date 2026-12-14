@@ -1,5 +1,5 @@
 SECTOR WORKSHOP • CHARACTER CREATOR BETA
-Build: Beta 0.1.4 (December 14, 2026)
+Build: Beta 0.1.5 (December 14, 2026)
 Browser and operating system:
 Steps to reproduce:
 1.

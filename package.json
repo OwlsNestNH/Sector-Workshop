@@ -1,1 +1,1 @@
-{"name":"sector-workshop","version":"0.1.4","private":true,"scripts":{"build":"node build.mjs","test":"node --test app-src/tests/engine.test.cjs app-src/tests/storage.test.cjs"}}
+{"name":"sector-workshop","version":"0.1.5","private":true,"scripts":{"build":"node build.mjs","test":"node --test app-src/tests/engine.test.cjs app-src/tests/storage.test.cjs"}}

@@ -6,7 +6,7 @@ const at='2026-12-14T18:00:00.000Z';
 const named=(s,value)=>E.apply(s,{type:'IDENTITY',key:'name',value},at);
 function fake(){
  const map=new Map();
- return {get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v))};
+ return {get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,String(v)),removeItem:k=>map.delete(k)};
 }
 test('two stale tabs editing different characters never overwrite each other',()=>{
  const disk=fake(),a=S.open(disk,E.validateState,'a'),b=S.open(disk,E.validateState,'b');
@@ -55,4 +55,60 @@ test('released page scripts keep a draft added in one tab when a stale tab edits
  a.new();a.name('New draft in A');b.name('Edited original in B');
  const names=Object.values(S.open(disk,E.validateState,'inspect').load().states).map(x=>x.identity.name);
  assert.ok(names.includes('New draft in A'));assert.ok(names.includes('Edited original in B'));
+});
+test('deleting a selected draft preserves other drafts and prevents stale writes from restoring it',()=>{
+ const disk=fake(),a=S.open(disk,E.validateState,'a'),b=S.open(disk,E.validateState,'b');
+ const original=named(E.initial('first',at),'First'),keep=named(E.initial('keep',at),'Keep');
+ disk.setItem(S.legacyKey,JSON.stringify({active:'first',dice:'manual',states:{first:original,keep}}));
+ const base=a.save(named(original,'First latest'),a.load().versions.first);
+ const stale=b.load().versions.first; const laneKey='swn-revised-drafts-v2:first:a',old=disk.getItem(laneKey);
+ a.remove('first',base);
+ assert.deepEqual(Object.keys(a.load().states),['keep']);
+ assert.deepEqual(JSON.parse(disk.getItem(S.legacyKey)).states,{keep});
+ assert.equal(disk.getItem(laneKey),null);
+ assert.throws(()=>b.save(named(stale.state,'stale'),stale),/deleted/i);
+ disk.setItem(laneKey,old); // a pre-update tab can rewrite a lane, but it stays hidden
+ assert.deepEqual(Object.keys(b.load().states),['keep']);
+});
+test('deleting one of two conflicting versions preserves only the other version',()=>{
+ for(const selected of ['main','alternate']){
+  const disk=fake(),a=S.open(disk,E.validateState,'a'),b=S.open(disk,E.validateState,'b');
+  const before=a.save(named(E.initial('hero',at),'Original'),null);
+  a.save(named(before.state,'Tab A'),before);
+  b.save(named(before.state,'Tab B'),before);
+  const l=b.load(), key=selected==='main'?'hero':[...l.alternate][0], removed=l.versions[key];
+  const keptName=l.versions[Object.keys(l.versions).find(k=>k!==key)].state.identity.name;
+  a.remove(key,removed);
+  assert.deepEqual(Object.values(b.load().states).map(s=>s.identity.name),[keptName]);
+  assert.throws(()=>b.save(named(l.states[key],'Stale deleted draft'),removed),/deleted/i);
+  const now=b.load();b.save(named(now.states.hero,'Kept and edited'),now.versions.hero);
+  assert.deepEqual(Object.values(a.load().states).map(s=>s.identity.name),['Kept and edited']);
+ }
+});
+test('a draft that changed while confirmation was open cannot be deleted by a stale tab',()=>{
+ const disk=fake(),a=S.open(disk,E.validateState,'a'),b=S.open(disk,E.validateState,'b');
+ const state=named(E.initial('safe',at),'Saved');
+ const old=a.save(state,null);
+ b.save(named(state,'Newer'),old);
+ assert.throws(()=>a.remove('safe',old),/changed/i);
+ assert.equal(a.load().states.safe.identity.name,'Newer');
+});
+test('bundled creator names the draft in confirmation and opens a fresh blank after deleting the last one',()=>{
+ const disk=fake(),a=S.open(disk,E.validateState,'setup');
+ a.save(named(E.initial('last',at),'Last Draft'),null);
+ const file=fs.readFileSync(__dirname+'/../dist/index.html','utf8');
+ const bundle=[...file.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
+ const handlers={},nodes=new Map(),prompts=[];let allow=false;
+ const el=k=>{if(!nodes.has(k))nodes.set(k,{innerHTML:'',textContent:'',classList:{toggle(){}},addEventListener(){},setAttribute(){},focus(){}});return nodes.get(k);};
+ const document={body:el('body'),activeElement:null,querySelector:el,querySelectorAll:()=>[],addEventListener:(kind,cb)=>{handlers[kind]=cb;}};
+ const ctx=vm.createContext({document,window:{addEventListener(){},confirm(msg){prompts.push(msg);return allow;}},localStorage:disk});
+ bundle.forEach(js=>vm.runInContext(js,ctx));
+ const click=()=>handlers.click({target:{closest:()=>({id:'delete-draft',dataset:{}})}});
+ click();assert.deepEqual(Object.keys(a.load().states),['last']);
+ assert.match(prompts[0],/Last Draft/);assert.match(prompts[0],/cannot be undone/i);
+ allow=true;click();
+ const states=Object.values(a.load().states);
+ assert.equal(states.length,1);
+ assert.notEqual(states[0].id,'last'); assert.equal(states[0].identity.name,'');
+ assert.match(el('#notice').textContent,/Deleted Last Draft/);
 });

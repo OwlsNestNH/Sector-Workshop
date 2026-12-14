@@ -28,7 +28,7 @@ small,.small{font-size:.82rem;color:var(--muted)}
 .mast{display:flex;align-items:center;min-height:64px;gap:.78rem}
 .symbol{width:43px;height:43px;color:var(--teal)}
 .brand{display:grid;gap:.3rem}.brand span{font-size:.91rem;letter-spacing:.105em;font-weight:800}.brand small{font-size:.72rem;letter-spacing:.13em}
-.drafts{display:flex;align-items:center;gap:.5rem;margin-left:auto}.drafts label{color:var(--muted);white-space:nowrap}.drafts select{max-width:240px}
+.drafts{display:flex;align-items:center;gap:.5rem;margin-left:auto}.drafts label{color:var(--muted);white-space:nowrap}.drafts select{max-width:240px;min-width:0}#delete-draft{color:#ffb9b4;border-color:#ad6863}#delete-draft:hover:not(:disabled){background:#40272c}
 .intro{position:relative;display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:1.05rem 0 .88rem}
 .kicker{color:var(--orange);font:700 .74rem/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.17em;margin:0 0 .72rem}
 .lede{color:var(--muted);margin:.68rem 0 0}
