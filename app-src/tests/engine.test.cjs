@@ -253,7 +253,7 @@ test('portable app does not ship outbound links or document URLs',()=>{
 test('public-facing hub has valid static routes and only the approved resource pages link out',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const dir=path.join(__dirname,'../dist/hub');
- const pages=['index.html','creator.html','changelog.html','resources.html','usage.html'];
+ const pages=['index.html','creator.html','shipyard.html','changelog.html','resources.html','usage.html'];
  for(const name of pages){
   const f=fs.readFileSync(path.join(dir,name),'utf8');
   assert.doesNotMatch(f,/drive\.google|Crow-Memory|owlsnestnh\.github\.io\/Traveller-Tools|(?<=<title>)(?:Stars Without Number)/i);

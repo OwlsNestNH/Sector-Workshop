@@ -12,3 +12,11 @@ const hub=path.join(root,'dist','hub');
 fs.mkdirSync(hub,{recursive:true});
 for(const name of fs.readdirSync(path.join(root,'src','hub'))) fs.copyFileSync(path.join(root,'src','hub',name),path.join(hub,name));
 fs.writeFileSync(path.join(hub,'creator.html'),creator.replace('<!-- HUB LINK -->','<a class="hub-link" href="index.html">Tool Hub</a>'));
+
+for (const [input,output] of [
+ ['shipyard.html','shipyard.html'],['shipyard.css','shipyard.css'],['shipyard.mjs','shipyard.mjs'],
+ ['engine.mjs','ships-engine.mjs'],['data.mjs','ships-data.mjs'],
+]){
+ const text=read('ships/'+input).replaceAll("'./engine.mjs'","'./ships-engine.mjs'").replaceAll("'./data.mjs'","'./ships-data.mjs'");
+ fs.writeFileSync(path.join(hub,output),text);
+}

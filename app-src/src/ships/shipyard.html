@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ship Builder Beta · Sector Workshop</title><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="shipyard.css">
+<script type="module" src="shipyard.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Site navigation"><a href="index.html#tools">Tool hub</a><a href="changelog.html">Change log</a></nav></div></header>
+<main id="main" class="wrap">
+<section class="intro"><p class="eyebrow">SECTOR WORKSHOP / SHIPYARD</p><h1>Ship Builder <span class="badge">Beta</span></h1><p>Start with a book ship or pick a bare hull. See what every change costs before you commit it.</p></section>
+<section class="card workbench" aria-label="Start or manage a ship">
+ <div class="field"><label for="starter">Start from</label><select id="starter"></select></div>
+ <button id="start" class="button">Load design</button>
+ <button id="duplicate" class="button quiet">Duplicate draft</button>
+ <button id="download" class="button quiet">Export JSON</button><button id="upload" class="button quiet">Import JSON</button>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+ <div class="field draft"><label for="draft">Local draft</label><select id="draft"></select></div>
+ <button id="print" class="button quiet">Print ship sheet</button>
+ <p id="status" role="status"></p>
+</section>
+<div class="ship-layout">
+ <div class="editor">
+ <details class="card" open><summary>01 · Hull and crew</summary><div class="detail-content fields">
+ <div class="field"><label for="name">Ship name</label><input id="name" maxlength="120"></div>
+ <div class="field"><label for="hull">Hull</label><select id="hull"></select></div>
+ <div class="field"><label for="crew">People aboard</label><input id="crew" type="number" min="0" max="100000" step="1"></div>
+ </div></details>
+ <details class="card" open><summary>02 · Install components</summary><div class="detail-content">
+ <div class="catalog">
+ <div class="field"><label for="kind">Category</label><select id="kind"><option>Fitting</option><option>Weapon</option><option>Defense</option></select></div>
+ <div class="field"><label for="part">Component</label><select id="part"></select></div>
+ <button id="add" class="button">Add component</button>
+ </div>
+ <p id="preview" class="hint"></p>
+ <div id="parts"></div>
+ </div></details>
+ <details class="card"><summary>03 · Calculation and edit audit</summary><div id="audit" class="detail-content"></div></details>
+ </div>
+ <aside class="card live" aria-label="Live ship sheet" id="live"></aside>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><strong>Sector Workshop · Owl’s Nest</strong><p>Unofficial, non-commercial companion for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement. <a href="usage.html">Usage notice</a></p></div></footer>
+<dialog id="rules"><div><button id="close" class="button quiet">Close</button><h2 id="rule-title"></h2><p id="rule-body"></p><p id="rule-ref" class="hint"></p></div></dialog>
+</body></html>

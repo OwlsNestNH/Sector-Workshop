@@ -5,9 +5,9 @@ compatible with *Stars Without Number: Revised Edition*. The game is by Kevin
 Crawford and © 2017 Sine Nomine Publishing, Inc. Mention of compatibility is
 not an endorsement. The game title is not the workshop or creator title.
 
-The beta is limited to standard level-one mechanics in the free Revised Edition.
-It uses original interface code, an original vector motif, and rewritten help
-notes. Do not add official art, marks, setting material, book files, or Deluxe
+The character beta covers standard level-one mechanics. The ship beta covers core
+construction and reference builds in the free Revised Edition, using numerical
+mechanics and original help notes. Both use independently written interface code. Do not add official art, marks, setting material, book files, or Deluxe
 content to the public output without authorization. Do not host any private PDF
 or personal campaign information alongside these files.
 
