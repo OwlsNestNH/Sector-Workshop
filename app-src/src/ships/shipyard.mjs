@@ -1,42 +1,59 @@
 import {catalog} from './data.mjs';
 import {blank,template,readDraft,calculate,componentTerms,eligible,CLASSES} from './engine.mjs';
+import {openStore,token} from './store.mjs';
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>v==null?'—':Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(v);
 const credits=v=>'Cr '+fmt(v);
-const key='sector-workshop-shipyard-v1';
-let db={drafts:{},active:null};
-try{
- const saved=JSON.parse(localStorage.getItem(key));
- if(saved?.drafts&&typeof saved.drafts==='object'){
-  db.drafts=Object.fromEntries(Object.entries(saved.drafts).filter(([k])=>/^[a-z0-9-]{1,120}$/i.test(k)).flatMap(([k,d])=>{try{return [[k,readDraft(d)]]}catch{return []}}));
-  db.active=Object.hasOwn(db.drafts,saved.active)?saved.active:Object.keys(db.drafts)[0];
- }
-}catch{}
+let store, db={drafts:Object.create(null),versions:{},alternates:new Set(),active:null};
+try{store=openStore(localStorage);db=store.load()}catch{}
 const hulls=Object.fromEntries(catalog.hulls.map(h=>[h.id,h])), parts=Object.fromEntries(catalog.parts.map(p=>[p.id,p]));
 const option=(v,l)=>'<option value="'+esc(v)+'">'+esc(l)+'</option>';
 const status=s=>{$('status').textContent=s};
+const d=()=>db.drafts[db.active];
 function persist(message='Saved in this browser.'){
- try{localStorage.setItem(key,JSON.stringify(db)); status(message)}catch{status('Browser storage is unavailable or full. Export JSON to keep this design.')}
+ try{
+  if(!store)throw Error('Storage unavailable');
+  const parent=db.versions[db.active];
+  const revision=store.save(parent?.id??db.active,d(),parent);
+  const next=store.load(), key=store.viewKey(next,revision);
+  if(!key)throw Error('Saved revision unavailable');
+  next.active=key;
+  db=next;store.select(key);
+  const conflict=[...db.alternates].some(k=>db.versions[k].id===revision.id);
+  status(conflict?'Both edits were kept. Look for the alternate copy in Local draft.':message);
+ }catch{status('Browser storage is unavailable or full. Export JSON to keep this design.')}
 }
-function addDraft(d,announce){
- const id=crypto.randomUUID?.()??Date.now()+'-'+Math.random().toString(36).slice(2);
- db.active=id;db.drafts[id]=d;
+function addDraft(draft,announce){
+ const id=token();
+ db.active=id;db.drafts[id]=draft;
  if(announce){persist(announce);render()}
 }
 if(!db.active)addDraft(template('free-merchant'));
-const d=()=>db.drafts[db.active];
 function record(action,detail){
  d().log.push({action,detail});
  if(d().log.length>500)d().log.shift();
  persist();render();
 }
+window.addEventListener('storage',e=>{
+ if(store?.watch(e.key))status('Ship drafts changed in another tab. The next save or a fresh selection will pick up those changes.');
+});
 const change=(a,b)=>String(a)+' → '+String(b);
 $('starter').innerHTML='<optgroup label="Book examples">'+catalog.templates.map(t=>option('book:'+t.id,hulls[t.id].name+' · p. '+t.page)).join('')+'</optgroup><optgroup label="Bare hulls">'+catalog.hulls.map(h=>option('hull:'+h.id,h.name)).join('')+'</optgroup>';
 $('starter').value='book:free-merchant';
 $('hull').innerHTML=catalog.hulls.map(h=>option(h.id,h.name+' · '+CLASSES[h.cl])).join('');
 $('start').onclick=()=>{const [mode,id]=$('starter').value.split(':');addDraft(mode==='book'?template(id):blank(id),'Opened a new draft. Existing drafts are unchanged.')};
 $('duplicate').onclick=()=>{const copy=readDraft(structuredClone(d()));copy.name=(copy.name||hulls[copy.hull].name)+' (copy)';addDraft(copy,'Made a separate copy.')};
-$('draft').onchange=e=>{db.active=e.target.value;persist('Opened local draft.');render()};
+$('draft').onchange=e=>{
+ let selected=e.target.value;
+ try{
+  const next=store?.load(), revision=db.versions[selected];
+  const key=store?.follow(next,revision);
+  if(key){db=next;selected=key}
+  db.active=selected;store?.select(selected);
+  status('Opened local draft.');
+ }catch{db.active=selected;status('Opened draft without browser storage.')}
+ render();
+};
 $('download').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(d(),null,2)],{type:'application/json'}));a.href=url;a.download=(d().name.trim().replace(/[^a-z0-9_-]+/gi,'-')||'swn-ship')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Exported ship JSON.')};
 $('upload').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
@@ -114,7 +131,7 @@ const tile=(label,value,k,bad=false)=>'<button type="button" class="tile'+(bad?'
 function render(){
  const ship=d(),{h,t,rows,totals:x,warn,notes}=calculate(ship);
  $('name').value=ship.name;$('hull').value=ship.hull;$('crew').value=ship.crew;
- $('draft').innerHTML=Object.entries(db.drafts).map(([k,v])=>option(k,v.name||hulls[v.hull].name+' (unnamed)')).join('');$('draft').value=db.active;
+ $('draft').innerHTML=Object.entries(db.drafts).map(([k,v])=>option(k,(v.name||hulls[v.hull].name+' (unnamed)')+(db.alternates.has(k)?' (alternate copy)':''))).join('');$('draft').value=db.active;
  choices();
  const stat=[['Power free',fmt(x.power)+' / '+h.power,'power',x.power<0],['Mass free',fmt(x.mass)+' / '+h.mass,'mass',x.mass<0],['Hardpoints free',fmt(x.hard)+' / '+h.hard,'hard',x.hard<0],['Build cost',credits(x.cost),'cost'],['6-mo. maintenance',credits(x.maintenance),'maintenance'],['Crew / max',x.crew+' / '+x.max,'crew',x.crew<h.crew[0]||x.crew>x.max],['Crew / year',credits(x.pay+x.provisions),'pay'],['Stores (months)',fmt(x.stores),'stores'],['Typical yard days',fmt(x.days),'days'],['HP',x.hp,'hp'],['AC',x.ac,'ac'],['Armor',x.armor,'armor'],['Speed',fmt(x.speed),'speed'],['Drive',x.drive,'drive'],['Cargo',fmt(x.cargo)+' t','cargo'],['Fuel loads',x.fuel,'fuel'],['Ordnance',credits(x.ammo),'ammo']];
  const compare=t?'<div class="book"><h3>Printed reference · p. '+t.page+'</h3><p>Book: '+credits(t.cost)+' · '+t.power+' free Power · '+t.mass+' free Mass · '+t.cp+' NPC command points'+(t.cargo!==undefined?' · '+t.cargo+' t cargo':'')+'. Live values above are recalculated from the installed components, not copied from this block.</p>'+((x.cost!==t.cost||x.power!==t.power||x.mass!==t.mass||t.note)?'<p class="hint">Differences can reflect either your edits or a mismatch inside the book. Compare a fresh copy for the stock build.'+(t.note?' '+esc(t.note):'')+'</p>':'')+'</div>':'';

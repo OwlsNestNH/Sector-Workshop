@@ -3,8 +3,8 @@ import { cpSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 const source=new URL('./app-src/dist/hub/',import.meta.url);
 const dist=new URL('./dist/',import.meta.url);
 mkdirSync(dist,{recursive:true});
-for (const name of ['index.html','creator.html','changelog.html','resources.html','usage.html','feedback.txt','hub.css','shipyard.html','shipyard.css','shipyard.mjs','ships-engine.mjs','ships-data.mjs']) {
+for (const name of ['index.html','creator.html','changelog.html','resources.html','usage.html','feedback.txt','hub.css','shipyard.html','shipyard.css','shipyard.mjs','ships-engine.mjs','ships-data.mjs','ships-store.mjs']) {
   cpSync(new URL(name,source),new URL(name,dist));
 }
-if (readdirSync(dist).length!==12 || !readFileSync(new URL('index.html',dist),'utf8').includes('Launch Character Creator Beta'))
+if (readdirSync(dist).length!==13 || !readFileSync(new URL('index.html',dist),'utf8').includes('Launch Character Creator Beta'))
   throw Error('Unexpected content in the published site.');
