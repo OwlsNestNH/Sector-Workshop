@@ -1,0 +1,464 @@
+(function (root, D) {
+'use strict';
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const copy=o=>JSON.parse(JSON.stringify(o));
+const mod=n=>n===3?-2:n<=7?-1:n<=13?0:n<=17?1:2;
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const sig=n=>n>=0?'+'+n:String(n);
+const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+const archetypes=c=>c?c.split(' / '):[];
+const powers=Object.keys(D.psionics);
+const noncombat=D.skills.filter(k=>!D.combat.includes(k));
+const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+const safeText=(v,n=300)=>String(v??'').slice(0,n);
+const pages={
+ attributes:'pp. 4, 6',background:'pp. 7, 9–15',class:'pp. 16–18',foci:'pp. 19–23',
+ psionics:'pp. 29–43',hp:'pp. 5, 17–18, 24',equipment:'pp. 24–25, 61, 64–70'
+};
+function initial(id=uid(),at=new Date().toISOString()){
+ return {version:1,id,createdAt:at,identity:{name:'',goal:'',homeworld:'',languages:'Common',notes:''},
+ abilityMode:'array',base:[...D.array],attrDice:null,attrTotals:null,boost:'',background:'',backgroundMode:'quick',rolls:[null,null,null],
+ className:'',picks:{},foci:['','',''],equipmentMode:'pack',pack:'',creditsDice:null,purchases:[],
+ placements:{},armor:'auto',shield:'auto',grenadeSkill:'Shoot',hpDie:null,audit:[{at,action:'New character',source:'',changes:[],dice:null}]};
+}
+function dices(v,count,sides){
+ if(!Array.isArray(v)||v.length!==count||v.some(n=>!integer(n,1,sides)))throw Error('Enter '+count+' separate d'+sides+' result'+(count===1?'':'s')+'.');
+ return [...v];
+}
+function gear(s){
+ const pack=s.equipmentMode==='pack'&&has(D.packs,s.pack)?D.packs[s.pack]:null;
+ const rows=s.equipmentMode==='pack'?(pack?.slice(1)??[]).map((a,i)=>({id:'pack-'+i,name:Array.isArray(a)?a[0]:a,qty:Array.isArray(a)?a[1]:1,paid:0})) : s.purchases;
+ const start=pack?pack[0]:s.equipmentMode==='buy'&&s.creditsDice?100*sum(s.creditsDice):null;
+ const owned=rows.map(r=>({...D.catalog[r.name],...r})).filter(r=>r.kind);
+ return {owned,start,spent:sum(owned.map(x=>x.paid)),pack};
+}
+function learningOptions(token){
+ return token==='Combat'?D.combat:token.includes('/')?token.split('/'):[token];
+}
+function learningGrid(s){
+ if(s.backgroundMode!=='pick'||!has(D.backgrounds,s.background))return null;
+ const bg=D.backgrounds[s.background], tokens=[...new Set(bg.learning.filter(x=>x!=='Any'))];
+ const eligible=[...new Set(tokens.flatMap(learningOptions))].sort((a,b)=>a.localeCompare(b));
+ const freeOptions=learningOptions(bg.free);
+ const freeSkill=freeOptions.length===1?freeOptions[0]:freeOptions.includes(s.picks['bg-free'])?s.picks['bg-free']:'';
+ const slots=[0,1].map(index=>{
+  const token=s.picks['bg-pick'+index];
+  if(!tokens.includes(token))return null;
+  const options=learningOptions(token), choice=s.picks['bg-picked'+index];
+  return {index,token,skill:options.length===1?options[0]:options.includes(choice)?choice:''};
+ });
+ const used=slots.filter(Boolean).length;
+ const rows=eligible.map(skill=>{
+  const slotsForSkill=slots.filter(x=>x?.skill===skill).map(x=>x.index);
+  return {skill,slots:slotsForSkill,count:slotsForSkill.length,limit:skill===freeSkill?1:2,
+   token:tokens.includes(skill)?skill:tokens.find(x=>learningOptions(x).includes(skill))};
+ });
+ return {freeSkill,rows,slots,used,remaining:2-used,page:bg.page};
+}
+function compute(s){
+ const checks=[], trace=[], pending=[], skills={}, psychic={}, focus={};
+ const backgroundRolls=[null,null,null];
+ const classes=archetypes(s.className),war=classes.includes('Warrior'),expert=classes.includes('Expert'),psi=classes.includes('Psychic');
+ const attrs=s.base.map((n,i)=>s.abilityMode==='rolled'&&s.boost===D.attrs[i]?14:n);
+ function warn(section,msg,page,kind='required'){checks.push({section,msg,page,kind});}
+ function rule(section,label,value,page){trace.push({section,label,value,page});}
+ function choose(key,opts,label,page,section){
+  opts=[...new Set(opts)];const v=opts.includes(s.picks[key])?s.picks[key]:'';
+  pending.push({key,opts,label,page,section,value:v});
+  if(!v)warn(section,label,page);
+  else rule(section,label,v,page);
+  return v;
+ }
+ function grant(name,section,key,page){
+  if(!name)return;
+  if(skills[name]===1){
+   const old=name;
+   name=choose(key+'-replace',D.skills.filter(k=>skills[k]!==1),'Replace third grant of '+old,page,section);
+   if(!name)return;
+  }
+  skills[name]=has(skills,name)?1:0;
+  rule(section,'Skill gain',name+'-'+skills[name],page);
+  return {name,rank:skills[name]};
+ }
+ const bgNames=Object.keys(D.backgrounds);
+ if(!s.identity.name.trim())warn('Identity','Enter a character name','p. 24');
+ if(!s.identity.goal.trim())warn('Identity','Give the character a goal','pp. 3, 5');
+ if(s.abilityMode==='rolled'&&!s.attrDice&&!s.attrTotals)warn('Attributes','Roll or enter the six attribute totals',pages.attributes);
+ if(s.abilityMode==='rolled'&&s.attrDice)rule('Attributes','Ordered 3d6 totals',s.attrDice.map((a,i)=>D.attrs[i]+': '+a.join(' + ')+' = '+sum(a)).join('; '),pages.attributes);
+ if(s.abilityMode==='rolled'&&!s.attrDice&&s.attrTotals)rule('Attributes','Physical dice: entered totals only',s.attrTotals.map((total,i)=>D.attrs[i]+': '+total).join('; ')+' · individual faces not entered',pages.attributes);
+ if(s.abilityMode==='array'){
+  rule('Attributes','Assigned standard array',D.attrs.map((a,i)=>a+' '+s.base[i]).join(', '),pages.attributes);
+  if([...s.base].sort((a,b)=>b-a).join()!==D.array.join())warn('Attributes','Assign all six standard scores exactly once',pages.attributes);
+ } else if(s.boost)rule('Attributes','Optional 14',s.boost+': '+s.base[D.attrs.indexOf(s.boost)]+' → 14 before Growth','p. 6');
+ const bg=D.backgrounds[s.background], pg=bg?'pp. 9, '+bg.page:'p. 9';
+ function skillChoice(token,key,label,options=null){
+  const opts=options??(token==='Combat'?D.combat:token==='Any'?D.skills:token?.includes('/')?token.split('/'):null);
+  const n=opts?choose(key,opts,label,pg,'Background'):token;
+  return grant(n,'Background',key,pg);
+ }
+ if (!s.background)warn('Background','Choose or roll a background','p. 9');
+ else if(s.background==='Custom'){
+  for(let i=0;i<3;i++)skillChoice('Any','custom'+i,'Custom background skill '+(i+1));
+  rule('Background','Custom background','Confirm the three skills with the GM.',pg);
+ }else if(bg){
+  rule('Background','Background',s.background+' · '+s.backgroundMode,pg);
+  skillChoice(bg.free,'bg-free','Background free skill: choose Punch, Shoot, or Stab');
+  if(s.backgroundMode==='quick')bg.quick.forEach((token,i)=>skillChoice(token,'bg-quick'+i,'Quick skill '+(i+1)));
+  if(s.backgroundMode==='pick')for(let i=0;i<2;i++){
+   const opts=bg.learning.filter(x=>x!=='Any');
+   const tok=choose('bg-pick'+i,opts,'Choose Learning skill '+(i+1),pg,'Background');
+   if(tok)skillChoice(tok,'bg-picked'+i,'Specify Learning skill '+(i+1));
+  }
+  if(s.backgroundMode==='roll')s.rolls.forEach((entry,i)=>{
+   if(!entry){warn('Background','Make background roll '+(i+1)+' of 3',pg);return;}
+   const tok=bg[entry.table][entry.die-1];
+   const readable={A:'+1 to any attribute',M:'+2 to mental attributes',P:'+2 to physical attributes',Any:'Any non-psychic skill',Combat:'Any combat skill'};
+   const outcome=backgroundRolls[i]={table:entry.table,die:entry.die,label:readable[tok]??tok,skill:null,growth:[],choicePending:false,capped:false};
+   rule('Background','Roll '+(i+1),entry.table+' d'+(entry.table==='growth'?6:8)+': '+entry.die+' → '+outcome.label,pg);
+   if(['A','M','P'].includes(tok)){
+    for(let j=0;j<(tok==='A'?1:2);j++){
+     const opts=D.attrs.filter((name,index)=>attrs[index]<18&&(tok==='A'||(tok==='P'?index<3:index>=3)));
+     if(!opts.length){outcome.capped=true;rule('Background','Growth limit','Point cannot be placed; every eligible attribute is 18.',pg);continue;}
+     const k=choose('bg-'+i+'-attr'+j,opts,'Roll '+(i+1)+': allocate '+(readable[tok])+' · point '+(j+1),pg,'Background');
+     if(k){const n=D.attrs.indexOf(k),old=attrs[n];attrs[n]++;outcome.growth.push({attribute:k,before:old,after:attrs[n]});rule('Background','Growth applied',k+': '+old+' → '+attrs[n],pg);}
+     else outcome.choicePending=true;
+    }
+   }else{
+    outcome.skill=skillChoice(tok,'bg-roll'+i,'Resolve roll '+(i+1)+': '+outcome.label)??null;
+    outcome.choicePending=!outcome.skill;
+   }
+  });
+ }
+ if(!s.className)warn('Class','Choose a class',pages.class);
+ else rule('Class','Class',classes.length===2?'Adventurer · Partial '+classes.join(' / Partial '):s.className,pages.class);
+ if(psi){
+  const count=s.className==='Psychic'?2:1;
+  for(let i=0;i<count;i++){
+   const key=choose('psi'+i,powers,'Choose psychic discipline '+(i+1),pages.psionics,'Psionics');
+   if(key)psychic[key]=(psychic[key]??-1)+1;
+  }
+ }
+ const slotNames=['General focus',...(expert?['Expert bonus']:[]),...(war?['Warrior bonus']:[])];
+ let wild=null;
+ for(let i=0;i<slotNames.length;i++){
+  const name=s.foci[i];const x=D.foci[name];
+  if(!has(D.foci,name)||!x){warn('Foci','Choose '+slotNames[i].toLowerCase(),pages.foci);continue;}
+  const [kind,bonus,page]=x, pg='p. '+page, section='Foci';
+  if((slotNames[i]==='Expert bonus'&&kind!=='general')||(slotNames[i]==='Warrior bonus'&&kind!=='combat')){
+   warn(section,slotNames[i]+' does not qualify: '+name,pg);continue;
+  }
+  if((name==='Psychic Training'&&!psi)||(name==='Wild Psychic Talent'&&psi)){
+   warn(section,name+' is not available to this class',pg);continue;
+  }
+  let specialty='';
+  if(name==='Specialist'){
+   const opts=noncombat.filter(k=>!has(focus,'Specialist: '+k)||focus['Specialist: '+k]<2);
+   specialty=choose('specialty'+i,opts,'Choose Specialist skill',pg,section);
+   if(!specialty)continue;
+  }
+  const id=specialty?'Specialist: '+specialty:name;
+  const before=focus[id]??0; if(before>=2||(name==='Unique Gift'&&before)){
+   warn(section,'Cannot add another rank of '+name,pg);continue;
+  }
+  focus[id]=before+1;rule(section,slotNames[i],id+' · rank '+focus[id],pg);
+  if(before)continue;
+  if(bonus==='Discipline'){
+   const opts=s.className==='Psychic'?powers:Object.keys(psychic);
+   const key=choose('training'+i,opts,'Choose Psychic Training discipline',pg,section);
+   if(key){if(psychic[key]===1){const alt=choose('training-alt'+i,D.skills.filter(k=>skills[k]!==1),'Redirect repeat grant at skill rank 1',pg,section);if(alt)grant(alt,section,'training-extra'+i,pg);}else psychic[key]=(psychic[key]??-1)+1;}
+  }else if(bonus==='Wild'){
+   const k=choose('wild'+i,powers,'Choose a wild talent discipline',pg,section);
+   if(k){const choices=[D.psionics[k].core,...(k==='Telekinesis'?['Telekinetic Armory','Pressure Field','Kinetic Transversal']:k==='Precognition'?['Intuitive Response','Sense the Need','Terminal Reflection']:k==='Teleportation'?['Spatial Awareness']:[])];
+    const name=choose('wild-tech'+i,choices,'Choose the core power or a standalone technique',pg,section);
+    if(name)wild={discipline:k,name,page:D.psionics[k].page};
+   }
+  }else if(bonus){
+   const which=specialty||(bonus==='Combat'?choose('focus-skill'+i,D.combat,'Bonus skill from '+name,pg,section):bonus.includes('/')?choose('focus-skill'+i,bonus.split('/'),'Bonus skill from '+name,pg,section):bonus);
+   if(which)grant(which,section,'focus'+i,pg);
+  }
+ }
+ if(focus['Unique Gift']&&!s.picks.gift?.trim())warn('Foci','Describe the GM-approved Unique Gift','p. 23');
+ if(focus['Unique Gift']&&s.picks.gift?.trim())rule('Foci','GM-approved Unique Gift',s.picks.gift,'p. 23');
+ const hobby=choose('Hobby',D.skills.filter(k=>skills[k]!==1),'Pick one outside-interest skill','p. 24','Training');
+ if(hobby)grant(hobby,'Training','hobby','p. 24');
+ const techniques={};
+ for(const [k,v] of Object.entries(psychic)){
+  const disc=D.psionics[k], pg='pp. '+disc.page+'–'+(disc.page+1);
+  rule('Psionics','Core power',k+'-'+v+' · '+disc.core,pg);
+  if(v===1){
+   const opts=disc.tech.filter(n=>n!=='Synthetic Adaptation'|| has(skills,'Program')||has(skills,'Fix'));
+   const t=choose('tech-'+k,opts,'Choose a level-1 '+k+' technique',pg,'Psionics');if(t)techniques[k]=t;
+  }
+ }
+ const mods=Object.fromEntries(D.attrs.map((k,i)=>[k,mod(attrs[i])]));
+ rule('Attributes','Final modifiers',D.attrs.map((k,i)=>k+' '+attrs[i]+' ('+sig(mods[k])+')').join(', '),'p. 6');
+ const con=mods.CON,dex=mods.DEX, floor=s.hpDie===null?null:Math.max(1,s.hpDie+con), extraHP=(war?2:0)+(focus['Die Hard']?2:0);
+ const hp=floor===null?null:floor+extraHP, bab=war?1:0;
+ if(hp===null)warn('Hit Points','Roll or enter the starting d6',pages.hp);
+ else rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON) '+sig(war?2:0)+' Warrior '+sig(focus['Die Hard']?2:0)+' Die Hard = '+hp,pages.hp);
+ rule('Class','Base attack bonus','Level 1 '+(war?'Warrior or Partial Warrior +1':'base +0')+' = '+sig(bab),pages.class);
+ const saves={};
+ for(const [k,options] of Object.entries({Physical:['STR','CON'],Evasion:['DEX','INT'],Mental:['WIS','CHA']})){
+  const best=Math.max(...options.map(n=>mods[n]));saves[k]=15-best;
+  rule('Final stats',k+' save','15 − max('+options.map(n=>n+' '+sig(mods[n])).join(', ')+') = '+saves[k],'pp. 24, 46');
+ }
+ let effort=null;
+ if(psi&&Object.keys(psychic).length){
+  const best=Math.max(mods.CON,mods.WIS), highest=Math.max(...Object.values(psychic));
+  const refinement=psychic.Metapsionics>=1?1:0, training=focus['Psychic Training']?1:0;
+  effort=1+highest+best+refinement+training;
+  rule('Psionics','Maximum Effort','1 + '+highest+' highest skill '+sig(best)+' best WIS/CON '+sig(refinement)+' Refinement '+sig(training)+' Training = '+effort,'pp. 22, 31, 34');
+ }else if(wild){effort=focus['Wild Psychic Talent']===2?2:1;rule('Psionics','Wild Effort',String(effort),'p. 23');}
+ const g=gear(s); const {owned,start,spent}=g;
+ if(start===null)warn('Equipment',s.equipmentMode==='pack'?'Choose an equipment package':'Roll or enter the starting-credit dice','pp. 24–25');
+ const cash=(start??0)-spent;
+ if(start!==null)rule('Equipment','Credits',s.equipmentMode==='pack'?s.pack+' package: '+start+' credits included; no credit roll.': '('+s.creditsDice.join(' + ')+') × 100 − '+spent+' spent = '+cash,'pp. 24–25');
+ if(start!==null&&cash<0)warn('Equipment','Purchases exceed available credits by '+(-cash),'p. 25');
+ const armors=owned.filter(x=>x.kind==='armor'),shields=owned.filter(x=>x.kind==='shield');
+ const carried=x=>s.placements[x.id]!=='Not carried';
+ function equip(items,which){
+  const available=items.filter(carried);
+  return which==='auto'?available.sort((a,b)=>b.ac-a.ac)[0]:available.find(x=>x.id===which);
+ }
+ const armor=equip(armors,s.armor),shield=equip(shields,s.shield);
+ const defense=Math.max(armor?.ac??10,focus.Ironhide?16:10);
+ const defended=shield?(defense>=shield.ac?defense+1:shield.ac):defense;
+ const ac=defended+dex;
+ rule('Final stats','Armor Class',(armor?armor.name+' '+armor.ac:'Unarmored 10')+(focus.Ironhide?' or Ironhide 16, whichever is higher':'')+(shield?' · '+shield.name+' → '+defended:'')+' '+sig(dex)+' DEX = '+ac,'pp. 22, 25, 64–65');
+ if(shield)rule('Equipment','Shield caveat','AC shown where the shield applies. Primitive shields do not protect against firearms.','p. 64');
+ const enc={Ready:0,Stowed:0,readyLimit:Math.floor((attrs[0]+((['Storm Armor','Field Emitter Panoply'].includes(armor?.name))?4:0))/2),stowLimit:attrs[0]+((['Storm Armor','Field Emitter Panoply'].includes(armor?.name))?4:0)};
+ const items=owned.map(x=>{
+  const equipped=[armor?.id,shield?.id].includes(x.id);
+  const place=equipped?'Ready':(s.placements[x.id]??(x.name.startsWith('Backpack')?'Ready':'Stowed'));
+  const units=x.bundle&&place==='Stowed'?Math.ceil(x.qty/x.bundle):x.qty;
+  const load=place==='Not carried'?0:x.enc*units;if(place!=='Not carried')enc[place]+=load;
+  return {...x,equipped,place,load};
+ });
+ rule('Equipment','Encumbrance',enc.Ready+'/'+enc.readyLimit+' Readied; '+enc.Stowed+'/'+enc.stowLimit+' Stowed. Packable gear is assumed bundled when Stowed.','pp. 61, 70');
+ if(enc.Ready>enc.readyLimit||enc.Stowed>enc.stowLimit)warn('Equipment','Carried gear exceeds a normal encumbrance limit. Move, bundle, or leave gear behind.','p. 61','advisory');
+ const weapons=[D.catalog.Unarmed,...owned.filter(x=>x.kind==='weapon'&&carried(x))].map(template=>{
+  const grenade=template.name==='Grenade', melee=!template.range;
+  const w=grenade?{...template,skill:s.grenadeSkill==='Exert'?'Exert':'Shoot'}:template;
+  const a=w.attrs.reduce((best,k)=>mods[k]>mods[best]?k:best,w.attrs[0]), at=mods[a];
+  const trained=has(skills,w.skill), skill=trained?skills[w.skill]:-2, level=trained?skills[w.skill]:0;
+  const energy=w.flags?.includes('e')?1:0;
+  const addSk=w.skill==='Punch'||(w.skill==='Stab'&&focus.Armsman)||(w.skill==='Shoot'&&focus.Gunslinger);
+  let dmg=w.dmg, base=w.shock??0, vs=w.vs??0, shockSkill=(w.skill==='Stab'&&focus.Armsman&&base)?level:0;
+  if(w.name==='Unarmed'&&focus['Unarmed Combatant']){dmg=level>0?'1d8':'1d6';if(level>0){base=level;vs=15;}}
+  if(melee&&focus['Shocking Assault']>=2){base+=2;if(!vs)vs=10;}
+  if(base&&melee&&(focus['Shocking Assault']||focus['Close Combatant']>=2))vs='any';
+  const parts=dmg.split('+'),damageAdjust=Number(parts[1]??0)+at+(addSk?level:0);
+  const damage=grenade?dmg:parts[0]+(damageAdjust?sig(damageAdjust):''),hit=bab+at+skill+energy;
+  const shock=base?Math.max(0,base+at+shockSkill):0;
+  rule('Weapons',w.name,'Hit '+sig(bab)+' BAB '+sig(at)+' '+a+' '+sig(skill)+' '+(trained?w.skill:'untrained '+w.skill)+' '+sig(energy)+' energy = '+sig(hit)+(grenade?' vs AC 10; fixed '+damage+' blast damage before target adjustments':'; damage '+dmg+' '+sig(at)+' attribute '+sig(addSk?level:0)+' skill = '+damage)+(base?'; Shock '+shock+' vs '+(vs==='any'?'any eligible AC':'AC ≤ '+vs):''),grenade?'pp. 66–67':'pp. 5, 20–25, 67–68');
+  return {...w,hit,damage,shock,vs,attr:a,energy};
+ });
+ const strain=attrs[2];rule('Final stats','Maximum System Strain','CON score = '+strain,'pp. 5, 32');
+ const classNotes=[];
+ if(s.className==='Expert')classNotes.push('Reroll one failed skill check per scene; keep the better result (p. 17).');
+ if(s.className==='Warrior')classNotes.push('Once per scene, negate a hit against you or turn your miss into a hit (p. 18).');
+ if(expert)classNotes.push('On advancement, gain one extra non-combat, non-psychic skill point (pp. 17–18).');
+ if(psi)classNotes.push(s.className==='Psychic'?'Unrestricted psychic (pp. 17, 30).':'Restricted to your chosen discipline (pp. 18, 30).');
+ return {attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls};
+}
+function apply(original,a,at=new Date().toISOString()){
+ const s=copy(original), before=copy(original);let action='',source='',dice=null,entered=null;
+ const page=(k)=>pages[k]??'';
+ function note(label,src){action=label;source=src;}
+ function roll(count,sides,detail,src){
+  const faces=dices(a.dice,count,sides);
+  dice={count,sides,faces,total:sum(faces),input:a.method==='manual'?'Physical dice':'Digital dice'};
+  note(detail,src);return faces;
+ }
+ switch(a.type){
+ case 'IDENTITY':
+  if(!has(s.identity,a.key))throw Error('Unknown identity field.');
+  s.identity[a.key]=safeText(a.value, a.key==='notes'?4000:350);note('Set '+a.key,'p. 24');break;
+ case 'ATTRIBUTE_MODE':
+  if(!['array','rolled'].includes(a.value))throw Error('Invalid attribute method.');
+  if(s.abilityMode!==a.value){
+   s.abilityMode=a.value;s.boost='';s.base=a.value==='array'?[...D.array]:s.attrDice?s.attrDice.map(sum):s.attrTotals?[...s.attrTotals]:[10,10,10,10,10,10];
+  }
+  note('Attribute method: '+a.value,page('attributes'));break;
+ case 'ASSIGN':
+  if(s.abilityMode!=='array'||!integer(a.index,0,5)||!D.array.includes(a.value))throw Error('Assign one score from the standard array.');
+  {const j=s.base.indexOf(a.value);[s.base[a.index],s.base[j]]=[s.base[j],s.base[a.index]];}
+  note('Assign '+D.attrs[a.index]+' '+a.value+' (swap)',page('attributes'));break;
+ case 'ATTR_DICE':
+  if(s.abilityMode!=='rolled')throw Error('Switch to rolled attributes first.');
+  {const f=roll(18,6,'Roll six ordered attributes',page('attributes'));s.attrDice=Array.from({length:6},(_,i)=>f.slice(i*3,i*3+3));dice.groups=s.attrDice.map((g,i)=>({attribute:D.attrs[i],faces:g,total:sum(g)}));
+  s.base=s.attrDice.map(sum);s.attrTotals=null;s.boost='';}
+  break;
+ case 'ATTR_TOTALS':
+  if(s.abilityMode!=='rolled')throw Error('Switch to rolled attributes first.');
+  if(!Array.isArray(a.totals)||a.totals.length!==6||a.totals.some(n=>!integer(n,3,18)))throw Error('Enter six whole attribute totals from 3 through 18.');
+  s.attrTotals=[...a.totals];s.base=[...a.totals];s.attrDice=null;s.boost='';
+  entered={method:'Physical dice totals; no individual faces entered',scores:D.attrs.map((key,i)=>({attribute:key,total:a.totals[i]}))};
+  note('Enter physical attribute totals',pages.attributes);break;
+ case 'BOOST':
+  if(s.abilityMode!=='rolled'||(!s.attrDice&&!s.attrTotals)||!(a.value===''||D.attrs.includes(a.value)))throw Error('Only rolled attributes may use the optional 14.');
+  s.boost=a.value;note(a.value?'Replace '+a.value+' with 14':'Remove the 14 replacement',page('attributes'));break;
+ case 'BACKGROUND': {
+  let name=a.value;
+  if(a.dice)name=Object.keys(D.backgrounds)[roll(1,20,'Roll background','p. 9')[0]-1];
+  else note('Set background: '+name,'p. 9');
+  if(!has(D.backgrounds,name)&&!['','Custom'].includes(name))throw Error('Unknown background.');
+  if(s.background!==name){
+   s.background=name;s.rolls=[null,null,null];
+   for(const k of Object.keys(s.picks))if(k.startsWith('bg-')||k.startsWith('custom'))delete s.picks[k];
+  }
+  if(dice)dice.result=name;
+  break;
+ }
+ case 'BACKGROUND_MODE':
+  if(!['quick','pick','roll'].includes(a.value))throw Error('Invalid background method.');
+  s.backgroundMode=a.value;note('Background training: '+a.value,page('background'));break;
+ case 'BG_ROLL': {
+  const b=D.backgrounds[s.background];
+  if(!b||!has(D.backgrounds,s.background)||s.backgroundMode!=='roll'||!integer(a.index,0,2)||!['growth','learning'].includes(a.table))throw Error('Choose a listed background and the Roll method.');
+  const sides=a.table==='growth'?6:8;
+  const die=roll(1,sides,(s.rolls[a.index]?'Replace':'Make')+' background roll '+(a.index+1)+' ('+a.table+')','pp. 9, '+b.page)[0];
+  s.rolls[a.index]={table:a.table,die};dice.result=b[a.table][die-1];
+  for(const k of Object.keys(s.picks))if(k.startsWith('bg-'+a.index+'-')||k.startsWith('bg-roll'+a.index))delete s.picks[k];
+  break;
+ }
+ case 'CLASS_ROLL':
+ case 'CLASS':
+  if(a.type==='CLASS_ROLL'){const n=roll(1,6,'Roll class (tool option)',pages.class)[0];a={...a,value:D.classes[n-1]};dice.result=a.value;}
+  if(a.value&&!D.classes.includes(a.value))throw Error('Unknown class.');
+  if(s.className!==a.value){s.className=a.value;s.foci=s.foci.slice(0,1).concat('','');for(const k of Object.keys(s.picks))if(/^(psi|tech-|wild|training|focus|specialty)/.test(k))delete s.picks[k];}
+  if(!dice)note('Set class: '+(a.value||'none'),page('class'));break;
+ case 'LEARNING_PICK': {
+  const grid=learningGrid(s),row=grid?.rows.find(x=>x.skill===a.skill);
+  if(!row||!integer(a.step,1,2)||typeof a.checked!=='boolean')throw Error('That Learning skill is not available.');
+  if(a.checked){
+   if(grid.remaining===0)throw Error('Both Learning picks are used. Uncheck one first.');
+   if(a.step!==row.count+1||a.step>row.limit)throw Error('This Learning skill has reached its starting rank cap.');
+   const index=grid.slots.indexOf(null);
+   s.picks['bg-pick'+index]=row.token;
+   if(learningOptions(row.token).length>1)s.picks['bg-picked'+index]=a.skill;
+   else delete s.picks['bg-picked'+index];
+   delete s.picks['bg-picked'+index+'-replace'];
+   note('Add Learning pick: '+a.skill,'pp. 9, '+grid.page);
+  }else{
+   if(a.step!==row.count)throw Error('Uncheck the last pick for this skill first.');
+   const index=row.slots.at(-1);
+   for(const k of ['bg-pick'+index,'bg-picked'+index,'bg-picked'+index+'-replace'])delete s.picks[k];
+   note('Remove Learning pick: '+a.skill,'pp. 9, '+grid.page);
+  }
+  break;
+ }
+ case 'CLEAR_LEGACY_LEARNING': {
+  const grid=learningGrid(s);
+  if(!grid||!integer(a.index,0,1)||!grid.slots[a.index]||grid.slots[a.index].skill)throw Error('That saved Learning pick can already be edited in the checklist.');
+  for(const k of ['bg-pick'+a.index,'bg-picked'+a.index,'bg-picked'+a.index+'-replace'])delete s.picks[k];
+  note('Clear unresolved Learning pick','pp. 9, '+grid.page);
+  break;
+ }
+ case 'PICK': {
+  const p=compute(s).pending.find(v=>v.key===a.key);
+  if(!p||(a.value&&!p.opts.includes(a.value)))throw Error('That choice is not available.');
+  if(a.value)s.picks[a.key]=a.value;else delete s.picks[a.key];
+  note(p.label,p.page);break;
+ }
+ case 'FOCUS': {
+  const m=compute(s),slot=m.slots[a.index];
+  if(!slot||(a.value&&!has(D.foci,a.value)))throw Error('Focus slot or name is invalid.');
+  if(a.value){
+   const kind=D.foci[a.value][0];
+   if((slot==='Expert bonus'&&kind!=='general')||(slot==='Warrior bonus'&&kind!=='combat'))throw Error('This focus does not match the slot.');
+  }
+  if(s.foci[a.index]!==a.value){
+   s.foci[a.index]=a.value;for(const k of ['training','training-alt','wild','wild-tech','specialty','focus-skill','focus'])delete s.picks[k+a.index];
+  }
+  note(slot+': '+a.value,a.value?'p. '+D.foci[a.value][2]:pages.foci);break;
+ }
+ case 'GIFT':
+  s.picks.gift=safeText(a.value,650);note('Describe the approved Unique Gift','p. 23');break;
+ case 'HP':
+  s.hpDie=roll(1,6,'Roll starting HP',pages.hp)[0];break;
+ case 'GEAR_MODE':
+  if(!['pack','buy'].includes(a.value))throw Error('Unknown gear mode.');
+  if(s.equipmentMode!==a.value){s.armor='auto';s.shield='auto';}
+  s.equipmentMode=a.value;note('Equipment method: '+a.value,page('equipment'));break;
+ case 'PACK':
+  if(a.value&&!has(D.packs,a.value))throw Error('Unknown pack.');
+  if(s.pack!==a.value){s.pack=a.value;s.armor='auto';s.shield='auto';for(const k of Object.keys(s.placements))if(k.startsWith('pack-'))delete s.placements[k];}
+  note('Equipment package: '+a.value,'p. 25');break;
+ case 'CREDITS':
+  if(s.equipmentMode!=='buy')throw Error('Package credits and rolled credits are alternative methods.');
+  s.creditsDice=roll(2,6,'Roll starting credits','pp. 5, 24–25');dice.result=100*sum(s.creditsDice);break;
+ case 'BUY': {
+  const x=D.catalog[a.value],q=a.qty??1;
+  if(s.equipmentMode!=='buy'||!s.creditsDice||!has(D.catalog,a.value)||!x||a.value==='Unarmed'||!integer(q,1,1000))throw Error('Roll starting credits, then select an item and a valid quantity.');
+  const costs=x.cost*q;if(costs>compute(s).cash)throw Error('Not enough starting credits for that purchase.');
+  const old=s.purchases.find(v=>v.name===x.name&&!v.custom);
+  if(old){old.qty+=q;old.paid+=costs;}else s.purchases.push({id:uid(),name:x.name,qty:q,paid:costs});
+  note('Buy '+q+' × '+x.name,'p. '+x.page);break;
+ }
+ case 'REMOVE':
+  s.purchases=s.purchases.filter(x=>x.id!==a.id);delete s.placements[a.id];
+  if(s.armor===a.id)s.armor='auto';if(s.shield===a.id)s.shield='auto';
+  note('Remove purchase and restore credits','pp. 24–25');break;
+ case 'PLACE':
+  if(!gear(s).owned.some(x=>x.id===a.id)||!['Ready','Stowed','Not carried'].includes(a.value))throw Error('Invalid equipment position.');
+  if(compute(s).items.find(x=>x.id===a.id)?.equipped)throw Error('Unequip this armor or shield before moving it.');
+  s.placements[a.id]=a.value;note('Carry position: '+gear(s).owned.find(x=>x.id===a.id).name,'pp. 61, 70');break;
+ case 'EQUIP':
+  if(!['armor','shield'].includes(a.kind)||(!['auto','none'].includes(a.value)&&!gear(s).owned.some(x=>x.id===a.value&&x.kind===a.kind)))throw Error('Select owned armor or shield.');
+  s[a.kind]=a.value;
+  if(s.placements[a.value]==='Not carried')s.placements[a.value]='Ready';
+  note('Set equipped '+a.kind,'pp. 64–65');break;
+ case 'GRENADE_SKILL':
+  if(!['Shoot','Exert'].includes(a.value)||!gear(s).owned.some(x=>x.name==='Grenade'&&s.placements[x.id]!=='Not carried'))throw Error('Carry a grenade to select Shoot or Exert.');
+  s.grenadeSkill=a.value;note('Use '+a.value+' for grenades','p. 66');break;
+ case 'IMPORT':
+  note('Import character JSON','');break;
+ default: throw Error('Unsupported operation.');
+ }
+ const {audit:oldAudit,...origFields}=before;const {audit,...newFields}=s;
+ const changes=Object.keys(newFields).flatMap(key=>JSON.stringify(origFields[key])===JSON.stringify(newFields[key])?[]:[{field:key,before:origFields[key],after:newFields[key]}]);
+ if(changes.length||dice||entered||a.type==='IMPORT'){
+  const k=compute(s);
+  audit.push({at,action,source,changes,dice,...(entered?{entered}:{}),derived:{hp:k.hp,ac:k.ac,bab:k.bab,saves:k.saves,strain:k.strain,effort:k.effort,cash:k.cash,required:k.checks.filter(c=>c.kind==='required').length}});
+ }
+ return s;
+}
+function scoreDice(count,sides,rand=Math.random){return Array.from({length:count},()=>Math.floor(rand()*sides)+1);}
+function auditEntryValid(e){
+ if(!e||typeof e.action!=='string'||!Array.isArray(e.changes)||e.changes.some(c=>!c||typeof c.field!=='string'))return false;
+ if(e.dice!=null){
+  const d=e.dice;
+  if(!integer(d.count,1,18)||!integer(d.sides,2,20)||!Array.isArray(d.faces)||d.faces.length!==d.count||d.faces.some(n=>!integer(n,1,d.sides))||d.total!==sum(d.faces))return false;
+  if(d.groups!=null&&(!Array.isArray(d.groups)||d.groups.length!==6||d.groups.some((g,i)=>!g||g.attribute!==D.attrs[i]||!Array.isArray(g.faces)||g.faces.length!==3||g.faces.some(n=>!integer(n,1,6))||g.total!==sum(g.faces))||d.groups.flatMap(g=>g.faces).some((face,i)=>face!==d.faces[i])))return false;
+ }
+ if(e.entered!=null&&(typeof e.entered.method!=='string'||!Array.isArray(e.entered.scores)||e.entered.scores.length!==6||
+    e.entered.scores.some((g,i)=>!g||g.attribute!==D.attrs[i]||!integer(g.total,3,18))))return false;
+ return true;
+}
+function validateState(s){
+ const bag=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ if(!s||s.version!==1||!Array.isArray(s.base)||s.base.length!==6||s.base.some(n=>!integer(n,3,18))||
+    !Array.isArray(s.audit)||!bag(s.identity)||!bag(s.picks)||!bag(s.placements)||!Array.isArray(s.foci)||!Array.isArray(s.rolls)||s.rolls.length!==3||
+    !Array.isArray(s.purchases)||!['array','rolled'].includes(s.abilityMode)||!['pack','buy'].includes(s.equipmentMode)||
+    !['','Custom',...Object.keys(D.backgrounds)].includes(s.background)||!['',...D.classes].includes(s.className)||
+    !['quick','pick','roll'].includes(s.backgroundMode))throw Error('This is not a supported SWN character export.');
+ for(const k of ['name','goal','homeworld','languages','notes'])if(typeof s.identity[k]!=='string')throw Error('Invalid identity data.');
+ if(Object.values(s.picks).some(v=>typeof v!=='string')||Object.values(s.placements).some(v=>!['Ready','Stowed','Not carried'].includes(v)))throw Error('Invalid choices or carry positions.');
+ if(s.attrDice!==null){if(!Array.isArray(s.attrDice)||s.attrDice.length!==6)throw Error('Invalid attribute dice.');s.attrDice.forEach(g=>dices(g,3,6));}
+ if(s.attrTotals!=null&&(!Array.isArray(s.attrTotals)||s.attrTotals.length!==6||s.attrTotals.some(n=>!integer(n,3,18))))throw Error('Invalid entered attribute totals.');
+ if(s.creditsDice!==null)dices(s.creditsDice,2,6);
+ if(s.hpDie!==null)dices([s.hpDie],1,6);
+ if(!s.rolls.every(x=>x===null||(['growth','learning'].includes(x.table)&&integer(x.die,1,x.table==='growth'?6:8))))throw Error('Invalid background dice.');
+ const allowedPurchase=new Set(['id','name','qty','paid','custom']);
+ if(s.purchases.some(x=>!x||typeof x.id!=='string'||!has(D.catalog,x.name)||!integer(x.qty,1,1000000)||!integer(x.paid,0,1000000000)||Object.keys(x).some(k=>!allowedPurchase.has(k)))||new Set(s.purchases.map(x=>x.id)).size!==s.purchases.length)throw Error('Invalid equipment data.');
+ if(s.audit.some(e=>!auditEntryValid(e)))throw Error('Invalid audit entries.');
+ return s;
+}
+function importState(raw){
+ const s=validateState(raw?.character??raw);
+ return apply({...copy(s),id:uid()},{type:'IMPORT'});
+}
+const api={initial,compute,apply,scoreDice,importState,validateState,learningGrid,sig,pages};
+if(typeof module==='object'&&module.exports)module.exports=api;else root.SWNEngine=api;
+})(globalThis,typeof module==='object'&&module.exports?require('./data.js'):globalThis.SWNData);

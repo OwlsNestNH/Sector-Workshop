@@ -1,0 +1,11 @@
+SECTOR WORKSHOP • CHARACTER CREATOR BETA
+Build: Beta 0.1.0 (December 14, 2026)
+Browser and operating system:
+Steps to reproduce:
+1.
+2.
+3.
+What you expected:
+What happened:
+Printed rulebook page (if known):
+Relevant audit entry (remove any private character or campaign notes):

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Create a first-level character for Stars Without Number Revised, with an auditable rules engine.">
+<title>Character Creator Beta · Sector Workshop</title>
+<!-- STYLE -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to character designer</a>
+<header class="top">
+  <div class="mast">
+    <div class="symbol" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="16" stroke="currentColor" stroke-width="1"/><ellipse cx="24" cy="24" rx="22" ry="8" transform="rotate(-36 24 24)" stroke="currentColor" stroke-width="1.5"/><path d="M24 12c0 8 4 12 12 12-8 0-12 4-12 12 0-8-4-12-12-12 8 0 12-4 12-12Z" fill="currentColor"/><circle cx="38" cy="12" r="2" fill="currentColor"/></svg></div>
+    <div class="brand"><span>SECTOR WORKSHOP</span><small>COMPATIBLE WITH SWN REVISED · UNOFFICIAL</small></div>
+    <!-- HUB LINK -->
+    <div class="drafts"><label for="draft-select">Local character</label><select id="draft-select" aria-label="Local character"></select><button id="new" class="secondary">New</button></div>
+  </div>
+</header>
+<main id="main" class="shell">
+  <section class="intro" aria-labelledby="title"><div>
+   <p class="kicker">LEVEL 1 CREATION</p>
+   <h1 id="title">Character Creator <span class="beta-mark">Beta</span></h1>
+   <p class="lede">Roll, choose, and check your build in one place.</p>
+   <p class="small" id="rules-reference"></p>
+  </div><div class="signal" aria-hidden="true"><svg viewBox="0 0 250 112" fill="none"><defs><pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0v16" stroke="#52768a" stroke-opacity=".35"/></pattern></defs><rect width="250" height="112" fill="url(#grid)"/><ellipse cx="164" cy="56" rx="74" ry="31" transform="rotate(-24 164 56)" stroke="#4a747a"/><ellipse cx="164" cy="56" rx="61" ry="18" transform="rotate(20 164 56)" stroke="#4a747a" stroke-dasharray="3 4"/><circle cx="164" cy="56" r="27" stroke="#f1a265"/><path d="M3 58h247M164 0v112" stroke="#52768a" stroke-opacity=".55"/><circle cx="164" cy="56" r="4" fill="#f1a265"/><circle cx="99" cy="76" r="3" fill="#96ddd0"/><circle cx="218" cy="32" r="2" fill="#96ddd0"/></svg></div></section>
+  <div class="tabs" role="tablist" aria-label="Designer views">
+    <button role="tab" id="tab-build" aria-controls="view-build" aria-selected="true" data-view="build">Design</button>
+    <button role="tab" id="tab-audit" aria-controls="view-audit" aria-selected="false" tabindex="-1" data-view="audit">Audit <span id="audit-count" class="tab-counter"></span></button>
+    <button role="tab" id="tab-sheet" aria-controls="view-sheet" aria-selected="false" tabindex="-1" data-view="sheet">Character Sheet</button>
+  </div>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <div class="layout">
+    <div id="views">
+      <section id="view-build" role="tabpanel" aria-labelledby="tab-build">
+       <div class="builder-tools"><div class="methods" role="group" aria-label="Dice mode"><button data-dice="digital" aria-pressed="true">Digital dice</button><button data-dice="manual" aria-pressed="false">Physical dice</button></div><div class="actions"><button id="all-open" class="secondary">Open All</button><button id="all-close" class="secondary">Close All</button></div></div>
+       <div id="sections"></div>
+       <div class="build-end"><button type="button" class="primary" data-action="view-sheet">Character Sheet</button></div>
+      </section>
+      <section id="view-audit" role="tabpanel" aria-labelledby="tab-audit" hidden><div id="audit-panel"></div></section>
+      <section id="view-sheet" role="tabpanel" aria-labelledby="tab-sheet" hidden><div id="sheet-panel"></div></section>
+    </div>
+    <aside class="sidebar" id="sidebar" aria-label="Live character summary"></aside>
+  </div>
+  <footer class="footer"><p>Rules: <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford. Layout reference: SWN Freebooter. Unofficial tool.</p><p>References use printed page numbers, not the PDF viewer’s count. All help opens inside the generator. Character files stay in this browser unless you export them.</p></footer>
+</main>
+<dialog id="dice-dialog"><form id="dice-form" method="dialog">
+ <div class="modal-head"><p class="kicker">PHYSICAL DICE</p><h2 id="dice-title">Enter your dice</h2><p id="dice-tip">Enter each die face separately.</p></div>
+ <div id="dice-fields"></div>
+ <div class="actions modal-actions"><button type="button" class="secondary" id="dice-cancel">Cancel</button><button class="primary" type="submit">Record roll</button></div>
+</form></dialog>
+<dialog id="rules-dialog" aria-labelledby="rules-title">
+ <div class="modal-head"><p class="kicker">CORE RULEBOOK REFERENCE</p><h2 id="rules-title"></h2></div>
+ <ul class="rules-list" id="rules-refs"></ul>
+ <div class="actions modal-actions"><button type="button" id="rules-close" class="primary">Close</button></div>
+</dialog>
+<input type="file" id="import-file" accept=".json,application/json" hidden>
+<noscript>This offline tool needs JavaScript. Open the file in a desktop browser instead of a file preview.</noscript>
+<!-- SCRIPTS -->
+</body>
+</html>

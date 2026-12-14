@@ -1,0 +1,503 @@
+(function(D,E,H,S){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let memory={active:'',states:Object.create(null),dice:'digital'},storageOkay=true,view='build',store=null;
+let versions=Object.create(null),alternate=new Set(),conflicts=0,invalidDrafts=0;
+try{
+ store=S.open(localStorage,E.validateState);
+ const data=store.load();
+ memory={...data.prefs,states:data.states};versions=data.versions;alternate=data.alternate;conflicts=data.conflicts;invalidDrafts=data.invalid;
+}catch{storageOkay=false;}
+if(!memory.states[memory.active])memory.active=Object.keys(memory.states)[0]??'';
+if(!memory.active){const n=E.initial();memory.states[n.id]=n;memory.active=n.id;}
+let s=memory.states[memory.active],m,basis=versions[s.id]??null,savedState=basis?JSON.stringify(s):null;
+let opened=new Set(['Identity','Attributes']),manual=null,gearCategory='all';
+const labels={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',WIS:'Wisdom',CHA:'Charisma'};
+const pretty={quick:'Quick skills',pick:'Choose Learning skills',roll:'Roll Growth / Learning',array:'Assign standard array',rolled:'Roll 3d6 in order'};
+const status=(t='',error=false)=>{const n=$('#notice');n.textContent=t;n.classList.toggle('error',error);};
+const fmt=n=>Number(n).toLocaleString('en-US');
+const opts=(list,v,placeholder='Select…')=>(placeholder===null?'':'<option value="">'+h(placeholder)+'</option>')+list.map(it=>{
+ const [val,label]=Array.isArray(it)?it:[it,it];
+ return '<option value="'+h(val)+'"'+(String(val)===String(v)?' selected':'')+'>'+h(label)+'</option>';
+}).join('');
+const sel=(field,v,list,placeholder,extra='')=>'<select data-field="'+h(field)+'" '+extra+'>'+opts(list,v,placeholder)+'</select>';
+const selectLabel=(label,field,v,list,ph,extra)=>'<label>'+h(label)+sel(field,v,list,ph,extra)+'</label>';
+const details=(kind,key,label=key,css='chip topic-chip')=>'<button type="button" class="'+css+'" data-action="topic-details" data-kind="'+h(kind)+'" data-topic="'+h(key)+'" title="'+h(key+' details')+'">'+h(label)+'</button>';
+const skillChips=(scores)=>Object.keys(scores).length?'<div class="chips">'+Object.entries(scores).sort(([a],[b])=>a.localeCompare(b)).map(([n,v])=>details('skill',n,n+'-'+v)).join('')+'</div>':'';
+const focusChips=()=>Object.keys(m.focus).length?'<div class="chips">'+Object.entries(m.focus).map(([n,v])=>details('focus',n,n+' '+v)).join('')+'</div>':'';
+function psiChips(){
+ const names=Object.entries(m.psychic).map(([k,v])=>details('skill',k,k+'-'+v+' · '+D.psionics[k].core));
+ const techniques=Object.entries(m.techniques).map(([skill,n])=>details('skill',skill,n));
+ if(m.wild)techniques.push(details('skill',m.wild.discipline,m.wild.name));
+ return names.length+techniques.length?'<div class="chips">'+names.concat(techniques).join('')+'</div>':'';
+}
+const cited=p=>p?'<span class="cite">'+h(p)+'</span>':'';
+const referenceNotes={
+ Identity:[['Hero goals and the character concept','p. 3'],['Homeworld, background, and setting approval','p. 9'],['Final touches and starting languages','p. 24']],
+ Attributes:[['Arrange the standard array or roll six ordered 3d6 groups; only rolled characters may replace a score with 14','p. 6'],['Growth bonuses, permitted attributes, and the score cap of 18','p. 9']],
+ Background:[['Choose or roll a background, then use Quick Skills, pick two Learning skills, or make three Growth/Learning rolls','p. 9'],['All twenty background tables','pp. 10–15']],
+ Class:[['Pick the class that represents your adventuring training','p. 16'],['Expert and Psychic abilities','p. 17'],['Warriors and Adventurers with two partial classes','p. 18']],
+ Foci:[['Focus slots, bonus-skill grants, and rank-two stacking','p. 19'],['Full core focus descriptions','pp. 20–23']],
+ Training:[['Skill ranks, repeated grants, and starting rank limits','pp. 7, 9'],['Outside-interest skill','p. 24'],['Psychic skills, Effort and discipline techniques','pp. 29–43']],
+ Equipment:[['Take a package and its listed cash, or roll 2d6 × 100 credits and buy gear','pp. 24–25'],['Readied/Stowed limits and item bundling','pp. 61, 70'],['Armor and shields','pp. 64–65'],['Weapon attributes, damage and Shock','pp. 66–68']],
+ 'Hit Points & Saves':[['This tool uses the final-touches formula: floor ordinary HP at 1 before adding Warrior and focus bonuses','pp. 21, 24'],['The Warrior class text groups the +2 with the die roll; a GM may prefer that reading for very low rolls','p. 18'],['Physical, Evasion, and Mental saves','pp. 24, 46']]
+};
+const attributeExamples={
+ STR:[['Exert','Lift, force a door, wrestle, or do a feat of raw power.'],['Punch or Stab','A forceful attack can use Strength if the weapon lists it. This is an attack roll, not a 2d6 check.']],
+ DEX:[['Sneak','Move quietly past a guard or slip a small object into a pocket.'],['Pilot','Make a precise or fast maneuver under pressure.'],['Shoot','Most ranged weapons use Dexterity for attack rolls.']],
+ CON:[['Exert','Keep swimming, climbing, or running after fatigue sets in.'],['Survive','Enduring harsh conditions can use CON when stamina matters. Poison or exposure may call for a Physical save instead.']],
+ INT:[['Know','Recall a fact, identify a subject, or reason through a problem.'],['Program or Fix','Debug a computer or diagnose a damaged machine.'],['Administer','Work through technical paperwork or reconcile records.']],
+ WIS:[['Notice','Spot an ambush, a hidden object, or a detail that seems out of place.'],['Survive','Read a trail, judge the weather, or choose a safe route.'],['Heal','Use judgment in triage when the situation calls for it.']],
+ CHA:[['Talk','Persuade, charm, or bluff someone.'],['Lead','Rally people or convince them to follow your direction.'],['Connect or Perform','Make a contact, call in a favor, or win over a crowd.']],
+};
+function openRules(title,body,trigger){
+ $('#rules-title').textContent=title;
+ $('#rules-refs').innerHTML=body;
+ const dialog=$('#rules-dialog');dialog.showModal();$('#rules-close').focus();
+ dialog.addEventListener('close',()=>trigger?.focus(),{once:true});
+}
+function showAttributeRules(key,trigger){
+ const rows=attributeExamples[key];if(!rows)return;
+ openRules(labels[key]+' skill pairings',
+ '<li><strong>Current score: '+m.attrs[D.attrs.indexOf(key)]+' · modifier '+E.sig(m.mods[key])+'</strong></li>'+
+ '<li class="rule-note">These are typical examples, not fixed assignments. The GM picks the attribute that fits what you are doing.</li>'+
+ rows.map(([skill,why])=>'<li><strong>'+h(skill)+':</strong> '+h(why)+'</li>').join('')+
+ '<li class="rule-note">Ordinary skill checks: 2d6 + skill rank + relevant attribute modifier. Untrained skill gives −1 when a check is allowed. '+cited('pp. 6–8')+' '+cited('pp. 47–48')+'</li>',trigger);
+}
+function showTopic(kind,key,trigger){
+ const valid=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+ const li=(title,content)=>'<li>'+(title?'<strong>'+h(title)+':</strong> ':'')+h(content)+'</li>';
+ const book=p=>'<li class="rule-note">Printed rulebook '+cited(p)+'</li>';
+ let html='',title=key;
+ if(kind==='skill'&&valid(H.skills,key)){
+  const ps=D.psionics[key],rank=(ps?m.psychic:m.skills)[key];
+  html=li('',H.skills[key]);
+  if(rank!==undefined)html+=li('Your rank',String(rank));
+  if(ps){
+   html+=li('Core technique',ps.core);
+   if(m.techniques[key])html+=li('Chosen technique',m.techniques[key]);
+   if(m.wild?.discipline===key)html+=li('Wild talent',m.wild.name);
+   html+=book('pp. '+ps.page+'–'+(ps.page+1));
+  }else{
+   html+=li('Checks','2d6 + skill rank + the attribute modifier that fits the task. When permitted, an untrained check is −1.')+book('pp. 7–8, 47');
+   if(key==='Punch')html+=li('Related focus',D.source.crossReferences.punchFocus+' (p. 23).');
+  }
+ }else if(kind==='focus'){
+  const name=key.split(': ')[0];if(!valid(D.foci,name)||!valid(H.foci,name))return;
+  const current=m.focus[key];
+  if(current)html+=li('Your rank',String(current));
+  H.foci[name].forEach((line,i)=>{html+=li(name==='Unique Gift'?'Ruling '+(i+1):'Rank '+(i+1),line);});
+  if(name==='Unique Gift'&&s.picks.gift)html+=li('Your approved effect',s.picks.gift);
+  html+=book('p. '+D.foci[name][2]);
+  if(name==='Tinker')html+=li('Personal gear modification',D.source.crossReferences.tinker+' (PDF page '+(90+D.source.pdfPageOffset)+').');
+ }else if(kind==='gear'&&valid(D.catalog,key)){
+  const x=D.catalog[key], owned=m.items.filter(i=>i.name===key), w=m.weapons.find(k=>k.name===key);
+  const generic=x.kind==='weapon'?(x.skill==='Shoot'?'Ranged weapon.':'Close-combat weapon.'):x.kind==='shield'?'A shield provides defensive cover.':x.kind==='armor'?'Protective equipment. Only one worn suit sets your base AC.':'Personal equipment.';
+  html=li('',valid(H.gear,key)?H.gear[key]:generic);
+  if(x.kind==='weapon'){
+   html+=li('Weapon profile','Base damage '+x.dmg+' · '+(key==='Grenade'?'Shoot or Exert':x.skill)+' · '+x.attrs.join(' or '));
+   if(x.range)html+=li('Range & magazine',x.range+' m (normal/max)'+(x.mag?' · '+x.mag+' shots':''));
+   if(x.shock)html+=li('Base Shock',x.shock+' against AC '+x.vs+' or lower');
+   if(x.flags?.includes('e'))html+=li('Energy weapon','+1 to hit, already included in any character total shown below.');
+   if(x.flags?.includes('b'))html+=li('Burst','Can fire in burst mode.');
+   if(key==='Grenade')html+=li('Attack','Roll against AC 10. The blast does 2d6 before the target’s save or armor adjustments.')+book('p. 66');
+   if(w)html+=li('On this character','Attack '+E.sig(w.hit)+(key==='Grenade'?' ('+w.skill+')':'')+' · damage '+w.damage+(w.shock?' · Shock '+w.shock:''));
+  }
+  if(x.kind==='armor'||x.kind==='shield')html+=li('Armor Class',x.kind==='shield'?'Base '+x.ac+' or +1 to an equal or higher AC when the shield applies.':String(x.ac)+' before Dexterity.');
+  if(owned.length)html+=li('Carried',owned.map(i=>i.qty+' × '+i.place+(i.equipped?' (equipped)':'')).join(' · '));
+  if(x.name!=='Unarmed')html+=li('Catalog',fmt(x.cost)+' credits per item · TL '+x.tl+' · encumbrance '+x.enc+(x.bundle?' (bundle size '+x.bundle+' when Stowed)':''));
+  html+=book('p. '+x.page);
+ }else return;
+ openRules(title,html,trigger);
+}
+function showRules(name,trigger){
+ const references=[...(referenceNotes[name]??[])];
+ if(name==='Background'&&Object.prototype.hasOwnProperty.call(D.backgrounds,s.background)) references.unshift([s.background+' background table','p. '+D.backgrounds[s.background].page]);
+ if(name==='Foci') for(const f of [...new Set(s.foci)]) if(Object.prototype.hasOwnProperty.call(D.foci,f))references.push([f,'p. '+D.foci[f][2]]);
+ if(name==='Training') for(const d of Object.keys(m.psychic))references.push([d+' discipline','p. '+D.psionics[d].page]);
+ openRules((name==='Training'?'Skills & Psionics':name)+' rules',
+  references.map(([caption,p])=>'<li>'+h(caption)+' '+cited(p)+'</li>').join(''),trigger);
+}
+const help=(t,p='')=>'<p class="help">'+h(t)+(p?' '+cited(p):'')+'</p>';
+const button=(text,act,opts={})=>'<button type="button" class="'+(opts.primary?'primary':'secondary')+'" data-action="'+h(act)+'"'+(opts.extra?' '+opts.extra:'')+'>'+h(text)+'</button>';
+const actions=(v)=>'<div class="actions">'+v+'</div>';
+const section=(name,tail,b)=>'<details class="section" data-section="'+h(name)+'"'+(opened.has(name)?' open':'')+'><summary><span>'+h(name)+'</span><span class="tail">'+h(tail)+'</span><button type="button" class="section-info" data-action="info" data-info="'+h(name==='Skills & Psionics'?'Training':name)+'" aria-label="'+h(name+' rules and page references')+'" title="Rules and page references">i</button></summary><div class="block">'+b+'</div></details>';
+const fociNames=sclass=>Object.entries(D.foci).filter(([n,[group]])=>(sclass==='General focus'||(sclass==='Expert bonus'&&group==='general')||(sclass==='Warrior bonus'&&group==='combat'))&&(n!=='Psychic Training'||s.className.includes('Psychic'))&&(n!=='Wild Psychic Talent'||!s.className.includes('Psychic'))).map(([n])=>n);
+const optionsFor=q=>q.opts.map(o=>[o,{A:'+1 any attribute',M:'+2 mental attributes',P:'+2 physical attributes',Combat:'Any combat skill',Any:'Any non-psychic skill'}[o]??labels[o]??o]);
+const choices=(name)=>{const x=m.pending.filter(v=>v.section===name);return x.length?'<div class="choices">'+x.map(q=>selectLabel(q.label,'pick:'+q.key,q.value,optionsFor(q))).join('')+'</div>':'';};
+function persist(){
+ try{
+  if(!store)throw Error('Local storage is unavailable.');
+  if(JSON.stringify(s)!==savedState){
+   const saved=store.save(s,basis);
+   const latest=store.load();
+   const id=Object.keys(latest.versions).find(k=>S.same(latest.versions[k],saved));
+   if(id&&id!==s.id)s={...s,id};
+   basis=saved;savedState=JSON.stringify(s);
+   refreshDrafts(latest);
+  }
+  store.prefs(s.id,memory.dice);storageOkay=true;
+ }catch{storageOkay=false;}
+ memory.states[s.id]=s;memory.active=s.id;
+}
+function refreshDrafts(latest){
+ // The newest branch owns the main picker label. Follow our own copy if
+ // another tab becomes the newest, without disturbing the open form.
+ const current=Object.keys(latest.versions).find(k=>S.same(latest.versions[k],basis));
+ if(current&&current!==s.id&&JSON.stringify(s)===savedState){
+  s={...s,id:current};savedState=JSON.stringify(s);memory.active=current;
+ }
+ memory.states=latest.states;memory.states[s.id]=s;
+ versions=latest.versions;alternate=latest.alternate;conflicts=latest.conflicts;invalidDrafts=latest.invalid;
+}
+function renderDraftPicker(){
+ $('#draft-select').innerHTML=opts(Object.values(memory.states).map((v,i)=>[v.id,(v.identity.name.trim()||'Untitled character '+(i+1))+(alternate.has(v.id)?' (other tab’s copy)':'')]),s.id,null);
+}
+function reportError(e){status(e?.message??String(e),true);}
+function record(a,redraw=true){
+ try{s=E.apply(s,a);persist();status('');render(redraw);return true;}
+ catch(e){reportError(e);return false;}
+}
+function showView(id){
+ if(!['build','audit','sheet'].includes(id))return;
+ view=id;
+ for(const b of $$('[role=tab]')){const on=b.dataset.view===id;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;}
+ for(const p of ['build','audit','sheet'])$('#view-'+p).hidden=p!==id;
+ render(false);
+}
+function sectionIdentity(){
+ const v=s.identity;
+ const inp=(key,label,ph='')=>'<label>'+h(label)+'<input data-field="identity:'+key+'" value="'+h(v[key])+'" placeholder="'+h(ph)+'" maxlength="350"></label>';
+ return section('Identity',v.name||'Name and goal','<div class="form-grid">'+inp('name','Character name','e.g., Mira Vale')+inp('homeworld','Homeworld','World or habitat')+inp('languages','Languages')+inp('goal','Personal goal','What gets them offworld?')+'<label class="span">Notes<textarea data-field="identity:notes" maxlength="4000" placeholder="Appearance, background details, or GM rulings">'+h(v.notes)+'</textarea></label></div>');
+}
+function sectionAttributes(){
+ const hasRoll=Boolean(s.attrDice||s.attrTotals);
+ const scores=D.attrs.map((a,i)=>'<div class="attr"><button type="button" class="attr-head" data-action="attribute-info" data-attr="'+a+'" aria-label="'+labels[a]+' skill pairings" title="'+labels[a]+' skill pairings"><span>'+a+'</span><span class="stat-info" aria-hidden="true">i</span></button>'+
+  (s.abilityMode==='array'?sel('attr:'+i,s.base[i],D.array,null,'aria-label="'+labels[a]+'"'):'<span class="big">'+(hasRoll?m.attrs[i]:'—')+'</span>')+
+  '<small>'+(s.abilityMode==='rolled'&&!hasRoll?'—':E.sig(m.mods[a]))+(m.attrs[i]!==s.base[i]?' final':'')+'</small></div>').join('');
+ const detail=s.abilityMode==='array'?help('Choose a score to swap it with the attribute holding that number. Modifiers reflect any Growth bonuses.','p. 6'):help('Roll STR, DEX, CON, INT, WIS, and CHA in order. After rolling, you may replace one score with 14 before applying Growth.','pp. 4, 6');
+ const physical=memory.dice==='manual';
+ const controls=s.abilityMode==='rolled'?'<div class="control-row">'+
+  button(physical?'Enter die faces':hasRoll?'Roll attributes again':'Roll attributes','attr-dice',{primary:!hasRoll})+
+  (physical?button('Enter six totals','attr-totals'):'')+
+  (hasRoll?selectLabel('Optional replacement','boost',s.boost,D.attrs.map(k=>[k,labels[k]+' '+s.base[D.attrs.indexOf(k)]+' → 14']),'Keep all original scores'):'')+'</div>':'';
+ const grow=s.abilityMode==='array'&&m.attrs.some((v,i)=>v!==s.base[i])?'<div class="ruleline">After Growth: '+D.attrs.map((k,i)=>k+' '+m.attrs[i]).join(' · ')+'</div>':'';
+ return section('Attributes',s.abilityMode==='array'?'Standard array':s.attrTotals?'Physical dice · totals entered':s.attrDice?'3d6 · rolled':'Roll pending',selectLabel('Attribute method','ability',s.abilityMode,[['array',pretty.array],['rolled',pretty.rolled]],null)+detail+'<div class="attrs">'+scores+'</div>'+controls+grow);
+}
+function renderLearning(grid){
+ const free=grid.freeSkill;
+ const freeNote=free?'<span class="free-mark" aria-hidden="true">✓</span><strong>'+details('skill',free,free+'-0','topic-name')+'</strong><span class="free-tag">Free skill · locked</span><span class="free-cost">Does not use a pick</span>':'<strong>Free combat skill</strong><span class="free-tag">Choose Punch, Shoot, or Stab</span>';
+ const rowMarkup=(row)=>{
+  const {skill,count,limit}=row;
+  const notFree=count>0?count-1:null, rank=skill===free?Math.min(count,1):notFree;
+  const label=skill+(count&&rank!==null?'-'+rank:'');
+  const cells=[1,2].map(step=>{
+   const on=step<=count;
+   if(step>limit&&!on)return '<span class="pick-unavailable" aria-label="Unavailable">—</span>';
+   const disabled=on?step!==count:(!free||grid.remaining===0||step!==count+1);
+   return '<input class="learning-check" type="checkbox" data-learning="'+h(skill)+'" data-step="'+step+'" aria-label="'+(step===1?'First':'Second')+' Learning pick: '+h(skill)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'>';
+  }).join('');
+  return '<div class="learning-row'+(count?' chosen':grid.remaining===0?' capped':'')+'"><span>'+details('skill',skill,label,'topic-name')+(skill===free?' <small>upgrade</small>':'')+'</span>'+cells+'</div>';
+ };
+ const half=Math.ceil(grid.rows.length/2);
+ const column=x=>'<div class="learning-column"><div class="learning-colhead"><span>Skill</span><span>1st</span><span>2nd</span></div>'+x.map(rowMarkup).join('')+'</div>';
+ const unresolved=grid.slots.filter(z=>z&&!z.skill);
+ const legacy=m.pending.filter(c=>c.section==='Background'&&(
+   c.key==='bg-free'||c.key.endsWith('-replace')||unresolved.some(z=>c.key==='bg-picked'+z.index)
+ ));
+ const prior=legacy.map(q=>selectLabel(q.label,'pick:'+q.key,q.value,optionsFor(q))).join('');
+ const footer=!free?'Choose the free combat skill to enable the checklist.':grid.remaining===0?'Uncheck a selected pick to free a slot.':grid.remaining+' '+(grid.remaining===1?'pick':'picks')+' remaining.';
+ return '<div class="learning-free">'+freeNote+'</div>'+
+  (prior?'<div class="choices">'+prior+'</div>':'')+
+  (unresolved.length?actions(unresolved.map(z=>button('Clear saved pick '+(z.index+1),'clear-learning',{extra:'data-index="'+z.index+'"'})).join('')):'')+
+  '<div class="learning-head"><h3>Learning skills</h3><span class="learning-count" role="status">'+grid.used+' of 2 picks used</span></div>'+
+  help('Use both picks on one skill to reach rank 1. A free skill only needs one pick to reach rank 1.','pp. 9, '+grid.page)+
+  '<div class="learning-grid" role="group" aria-label="Learning skill picks">'+column(grid.rows.slice(0,half))+column(grid.rows.slice(half))+'</div>'+
+  '<p class="learning-foot">'+h(footer)+'</p>';
+}
+function backgroundResult(outcome,i){
+ if(!outcome)return '';
+ const {table,die,label,skill,growth,choicePending,capped}=outcome;
+ const caption=(table==='growth'?'Growth d6':'Learning d8')+': '+die+' → ';
+ let result=skill?details('skill',skill.name,skill.name+'-'+skill.rank,'topic-name'):'<strong>'+h(label)+'</strong>';
+ if(skill&&label!==skill.name)result+=' <span class="small">(rolled '+h(label)+')</span>';
+ if(growth.length)result+=' <span>· '+h(growth.map(x=>x.attribute+' '+x.before+' → '+x.after).join(', '))+'</span>';
+ if(choicePending)result+=' <span class="warning">· Choose below</span>';
+ if(capped)result+=' <span class="small">· Eligible attributes capped at 18</span>';
+ return '<p class="ruleline background-roll-result" aria-label="Roll '+(i+1)+' result">'+h(caption)+result+'</p>';
+}
+function sectionBackground(){
+ const bg=D.backgrounds[s.background];
+ const grid=E.learningGrid(s);
+ if(grid){
+  const controls='<div class="form-grid learning-controls">'+
+    '<div class="control-row">'+selectLabel('Background','background',s.background,[...Object.keys(D.backgrounds),'Custom'])+button('Roll d20','bg-dice')+'</div>'+
+    selectLabel('Training method','background-mode',s.backgroundMode,['quick','pick','roll'].map(k=>[k,pretty[k]]),null)+'</div>';
+  return section('Background',s.background,controls+renderLearning(grid));
+ }
+ const skillTxt=bg?(bg.free==='Combat'?'Any combat skill':bg.free)+' · '+(s.backgroundMode==='quick'?bg.quick.map(x=>x==='Combat'?'Any combat skill':x.replace('/',' or ')).join(', '):pretty[s.backgroundMode]):'';
+ let text='<div class="control-row">'+selectLabel('Background','background',s.background,[...Object.keys(D.backgrounds),'Custom'])+button('Roll d20','bg-dice')+'</div>';
+ if(bg){
+  text+=selectLabel('Training method','background-mode',s.backgroundMode,['quick','pick','roll'].map(k=>[k,pretty[k]]),null);
+  text+=help('Receive the free skill, then use Quick Skills, select two Learning entries, or roll three times across Growth and Learning.','pp. 9, '+bg.page);
+  if(s.backgroundMode==='quick')text+='<p class="ruleline">Quick skills with the free skill: '+h(skillTxt)+'</p>';
+  if(s.backgroundMode==='roll')text+=s.rolls.map((row,i)=>
+   '<div class="control-row"><label>Roll '+(i+1)+' table<select id="table-'+i+'">'+opts([['growth','Growth (d6)'],['learning','Learning (d8)']],row?.table??'learning',null)+'</select></label>'+button(row?'Replace '+row.die:'Roll','bg-roll',{extra:'data-index="'+i+'"',primary:!row})+'</div>'+backgroundResult(m.backgroundRolls[i],i)).join('');
+ }else if(s.background==='Custom')text+=help('Choose three skills that fit your background, with GM approval. Put the background name in your notes.','p. 9');
+ return section('Background',s.background||'Past and training',text+choices('Background'));
+}
+function sectionClass(){
+ const cl=D.classes.map(k=>[k,k.includes(' / ')?'Adventurer · '+k:k]);
+ return section('Class',s.className||'Choose class','<div class="control-row">'+selectLabel('Class','class',s.className,cl)+button('Roll class','class-roll')+'</div>'+
+  help('Adventurers combine two partial classes. The random-class button uses a uniform d6 over the six listed choices; that is a tool option, not a printed table.','pp. 16–18')+
+  (m.classNotes.length?'<ul class="todo-list">'+m.classNotes.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':''));
+}
+function sectionFoci(){
+ const f=m.slots.map((label,i)=>selectLabel(label,'focus:'+i,s.foci[i],fociNames(label))+
+  (D.foci[s.foci[i]]?'<p class="ruleline">'+details('focus',s.foci[i],s.foci[i]+' details','topic-name')+' · '+h(D.foci[s.foci[i]][3])+' '+cited('p. '+D.foci[s.foci[i]][2])+'</p>':'')).join('');
+ const tags=Object.entries(m.focus).map(([n,v])=>n+' '+v);
+ return section('Foci',tags.join(' · ')||m.slots.length+' focus slot'+(m.slots.length===1?'':'s'),
+  help('One general focus plus class bonus slots where applicable. A qualifying second pick can raise the same focus to rank 2. The GM decides uncertain combat classifications.','pp. 19–23')+
+  '<div class="choices">'+f+'</div>'+choices('Foci')+
+  (m.focus['Unique Gift']?'<label>GM-approved effect<textarea data-field="gift" maxlength="650">'+h(s.picks.gift??'')+'</textarea></label>':'')+focusChips());
+}
+function sectionTraining(){
+ const display=Object.entries(m.skills).sort(([a],[b])=>a.localeCompare(b)).map(([n,l])=>n+'-'+l);
+ return section('Skills & Psionics',display.length+' trained · '+(m.effort===null?'no active Effort':m.effort+' Effort'),
+  help('Your background and foci supply the first skill ranks. Choose one final non-psychic interest if its starting rank is below 1.','pp. 7, 9, 19, 24')+choices('Training')+skillChips(m.skills)+
+  (m.pending.some(p=>p.section==='Psionics')||m.wild?'<h3>Psionics</h3>'+help('A known discipline grants its core technique. A discipline raised to rank 1 also grants a technique choice.','pp. 29–43')+
+   choices('Psionics')+psiChips():'')); 
+}
+function equipmentRows(print=false){
+ if(!m.items.length)return '<p class="help">No equipment selected.</p>';
+ return '<div class="table-scroll"><table><thead><tr><th scope="col">Gear</th><th scope="col">Qty</th><th scope="col">Carry</th><th scope="col">Enc.</th>'+
+        (!print&&s.equipmentMode==='buy'?'<th scope="col">Remove</th>':'')+'</tr></thead><tbody>'+
+   m.items.map(x=>'<tr><td>'+details('gear',x.name,x.name,'topic-name')+(x.equipped?'<br><span class="small">Equipped</span>':'')+(print&&x.page?' <span class="item-ref">'+cited('p. '+x.page)+'</span>':'')+'</td><td>'+x.qty+'</td><td>'+
+      (print||x.equipped?h(x.place):sel('place:'+x.id,x.place,['Ready','Stowed','Not carried'],null,'aria-label="Carry position for '+h(x.name)+'"'))+
+      '</td><td>'+x.load+'</td>'+(!print&&s.equipmentMode==='buy'?'<td>'+button('Remove','remove',{extra:'data-id="'+h(x.id)+'" aria-label="Remove '+h(x.name)+'"'})+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
+}
+function shopOptions(){
+ return Object.values(D.catalog).filter(x=>x.name!=='Unarmed'&&x.name!=='Field Gear (custom)'&&(gearCategory==='all'||x.kind===gearCategory||(gearCategory==='armor'&&x.kind==='shield'))).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>[x.name,x.name+' · '+fmt(x.cost)+' cr']);
+}
+function sectionGear(){
+ const mode=selectLabel('Starting equipment','gear-mode',s.equipmentMode,[['pack','Select a package'],['buy','Roll credits and shop']],null);
+ const buy='<div class="control-row">'+button(s.creditsDice?'Roll credits again':'Roll starting credits','credits',{primary:!s.creditsDice})+(s.creditsDice?'<span class="money">'+fmt(m.cash)+' credits left</span>':'')+'</div>'+
+  '<div class="control-row"><label>Category<select id="gear-filter">'+opts([['all','All gear'],['weapon','Weapons'],['armor','Armor & shields'],['gear','Supplies']],gearCategory,null)+'</select></label><label>Catalog item<select id="gear-item">'+opts(shopOptions(),'')+'</select></label><label style="max-width:100px">Qty<input id="gear-qty" type="number" value="1" min="1" max="1000" step="1"></label>'+button('Item details','catalog-details',{extra:'id="catalog-details" disabled'})+button('Buy item','buy')+'</div>';
+ const armor=m.items.filter(i=>i.kind==='armor'),shield=m.items.filter(i=>i.kind==='shield');
+ const eq=armor.length||shield.length?'<div class="form-grid">'+(armor.length?selectLabel('Wear armor','equip:armor',s.armor,[['auto','Best carried armor'],['none','None'],...armor.map(x=>[x.id,x.name+' · AC '+x.ac+(x.place==='Not carried'?' · take and equip':'')])],null):'')+(shield.length?selectLabel('Use shield','equip:shield',s.shield,[['auto','Best carried shield'],['none','None'],...shield.map(x=>[x.id,x.name+' · base '+x.ac+(x.place==='Not carried'?' · take and equip':'')])],null):'')+'</div>':'';
+ const grenade=m.weapons.some(x=>x.name==='Grenade')?selectLabel('Grenade attack skill','grenade-skill',s.grenadeSkill??'Shoot',['Shoot','Exert'],null):'';
+ return section('Equipment',m.start===null?'Pack or 2d6 × 100':fmt(m.cash)+' cr · AC '+m.ac,mode+
+  help('Take one standard package and its included cash, or roll 2d6 × 100 credits and buy gear. The two methods do not stack.','pp. 24–25')+
+  (s.equipmentMode==='pack'?selectLabel('Equipment package','pack',s.pack,Object.keys(D.packs)):buy)+eq+grenade+equipmentRows()+
+  '<p class="small">Readied '+m.enc.Ready+'/'+m.enc.readyLimit+' · Stowed '+m.enc.Stowed+'/'+m.enc.stowLimit+'. Stowed small gear uses bundles where noted. '+cited('pp. 61, 70')+'</p>');
+}
+function sectionHP(){
+ return section('Hit Points & Saves',m.hp===null?'HP roll pending':m.hp+' HP · '+m.saves.Physical+'/'+m.saves.Evasion+'/'+m.saves.Mental,
+ help('Starting HP uses 1d6 and your Constitution modifier, with the minimum applied before class and focus bonuses. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
+ actions(button(m.hp===null?'Roll hit points':'Roll hit points again','hp',{primary:m.hp===null}))+
+ (m.hp===null?'':'<p class="ruleline">d6: '+s.hpDie+' · CON '+E.sig(m.mods.CON)+' · '+m.hp+' maximum HP</p>')+
+ '<p>Physical <strong>'+m.saves.Physical+'</strong> · Evasion <strong>'+m.saves.Evasion+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
+}
+function stat(k,v){return '<div class="stat"><strong>'+h(v??'—')+'</strong><small>'+h(k)+'</small></div>';}
+function summaryStats(){return '<div class="stats">'+stat('Hit points',m.hp)+stat('Armor class',m.ac)+stat('Base attack',E.sig(m.bab))+stat('Physical',m.saves.Physical)+stat('Evasion',m.saves.Evasion)+stat('Mental',m.saves.Mental)+stat('Strain max',m.strain)+stat('Effort',m.effort)+stat('Credits',m.start===null?null:fmt(m.cash))+'</div>';}
+const classLabel=k=>!k?'No class yet':k.includes(' / ')?'Adventurer · '+k:k;
+function sidebar(){
+ const checks=m.checks.filter(x=>x.kind==='required'), extra=m.checks.filter(x=>x.kind!=='required');
+ return '<div class="card"><p class="kicker">LIVE CHARACTER</p><h2 class="card-title">'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">Level 1 · '+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p>'+summaryStats()+
+ (checks.length?'<p class="warning"><strong>'+checks.length+' '+(checks.length===1?'choice':'choices')+' remaining</strong></p><ul class="todo-list">'+checks.slice(0,5).map(c=>'<li>'+h(c.msg)+'</li>').join('')+'</ul>':'<p class="good"><strong>All core choices recorded</strong></p>')+
+ extra.map(c=>'<p class="small warning">'+h(c.msg)+'</p>').join('')+
+ actions(button('Review audit','view-audit')+button('Export JSON','export'))+'</div><div class="card"><p class="small">'+(storageOkay?'Draft auto-saves locally. Export JSON to move it to another browser.':'Could not save locally. Export JSON before closing this tab.')+'</p>'+
+ (conflicts?'<p class="small warning">Both versions of a draft edited in two tabs are saved. See the Local character menu.</p>':'')+
+ (invalidDrafts?'<p class="small warning">One or more stored drafts could not be opened. The original saved data was left in place.</p>':'')+'</div>';
+}
+const summarize=v=>v===undefined?'—':Array.isArray(v)||typeof v==='object'&&v!==null?JSON.stringify(v):String(v||v===0?v:'—');
+function time(at){
+ try{return new Date(at).toLocaleString();}catch{return at||'';}
+}
+function audit(){
+ const events=[...s.audit].map((e,i)=>({e,i:i+1})).reverse();
+ const tr='<div class="table-scroll"><table><thead><tr><th>Step</th><th>Derivation or decision</th><th>Book</th></tr></thead><tbody>'+m.trace.map(t=>'<tr><td>'+h(t.label)+'</td><td>'+h(t.value)+'</td><td>'+cited(t.page)+'</td></tr>').join('')+'</tbody></table></div>';
+ return '<div class="desk"><p class="kicker">RULES VERIFICATION</p><h2>Audit trail</h2>'+help('Rules reference: '+D.source.label+'. Page references use the printed numbers.')+help('The rules engine records each change and the state it produced. Dice show raw faces and source. Export the trail with the build or as readable Markdown.')+
+ actions(button('Export audit','audit-export',{primary:true})+button('Export character JSON','export')+button('Import JSON','import'))+
+ (m.checks.length?'<h3>Open checks</h3><ul class="todo-list">'+m.checks.map(c=>'<li>'+h(c.msg)+' '+cited(c.page)+'</li>').join('')+'</ul>':'<p class="good">No pending character-creation checks.</p>')+
+ '<details class="audit-record" open><summary>Current decisions and formulas</summary>'+tr+'</details>'+
+ '<h3 style="margin-top:1rem">Change history · '+events.length+' entries</h3><div class="audit-list">'+events.map(({e,i})=>'<details class="audit-record"><summary>#'+i+' '+h(e.action)+'<small>'+h(time(e.at))+' '+cited(e.source||'')+'</small></summary>'+
+ (e.dice?'<p><strong>'+h(e.dice.input)+'</strong> · '+e.dice.count+'d'+e.dice.sides+' · '+h(e.dice.faces.join(', '))+(e.dice.groups?'':' = '+e.dice.total)+(e.dice.result!==undefined?' · '+h(e.dice.result):'')+'</p>'+
+  (e.dice.groups?'<ul class="todo-list">'+e.dice.groups.map(g=>'<li>'+h(g.attribute)+': '+h(g.faces.join(' + '))+' = '+g.total+'</li>').join('')+'</ul>':''):'')+
+ (e.entered?'<p><strong>'+h(e.entered.method)+'</strong></p><ul class="todo-list">'+e.entered.scores.map(g=>'<li>'+h(g.attribute)+': '+h(g.total)+'</li>').join('')+'</ul>':'')+
+ e.changes.map(c=>'<p><strong>'+h(c.field)+'</strong><br>'+h(summarize(c.before))+' → '+h(summarize(c.after))+'</p>').join('')+
+ (e.derived?'<p class="small">After this step: HP '+h(e.derived.hp??'—')+' · AC '+h(e.derived.ac)+' · BAB '+h(E.sig(e.derived.bab))+' · Effort '+h(e.derived.effort??'—')+' · '+h(e.derived.required)+' open checks</p>':'')+'</details>').join('')+'</div></div>';
+}
+function weaponRows(){
+ return '<div class="table-scroll"><table><thead><tr><th>Weapon</th><th>Attack</th><th>Damage</th><th>Shock</th><th>Range / magazine</th></tr></thead><tbody>'+
+ m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.name,'topic-name')+(w.page?' <span class="item-ref">'+cited('p. '+w.page)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
+}
+function sheet(){
+ return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+'</p>'+
+    actions(button('Print / Save PDF','print',{primary:true})+button('Export JSON','export')+button('Import JSON','import'))+
+    (m.checks.some(c=>c.kind==='required')?'<p class="warning">Draft: some required choices are still open.</p>':'')+
+    '<p class="sheet-info"><span><strong>Homeworld:</strong> '+h(s.identity.homeworld||'—')+'</span><span><strong>Languages:</strong> '+h(s.identity.languages||'—')+'</span></p><p><strong>Goal:</strong> '+h(s.identity.goal||'—')+'</p>'+summaryStats()+
+    '<div class="chips sheet-attributes" aria-label="Attributes and skill pairings">'+D.attrs.map((k,i)=>
+    '<button type="button" class="chip attr-chip" data-action="attribute-info" data-attr="'+k+'" aria-label="'+labels[k]+' '+m.attrs[i]+', '+E.sig(m.mods[k])+' modifier; skill pairings" title="'+labels[k]+' skill pairings">'+k+' '+m.attrs[i]+' ('+E.sig(m.mods[k])+')</button>').join('')+'</div></div>'+
+    '<div class="desk"><h2>Skills & Foci</h2>'+skillChips(m.skills)+focusChips()+psiChips()+
+    m.classNotes.map(n=>'<p class="small">'+h(n)+'</p>').join('')+(m.focus['Unique Gift']?'<p><strong>Unique Gift:</strong> '+h(s.picks.gift)+'</p>':'')+'</div>'+
+    '<div class="desk"><h2>Combat & Equipment</h2>'+weaponRows()+equipmentRows(true)+'</div>'+
+    (s.identity.notes?'<div class="desk"><h2>Notes</h2><p class="sheet-note">'+h(s.identity.notes)+'</p></div>':'');
+}
+function render(full=true){
+ m=E.compute(s);
+ if(full)$('#sections').innerHTML=[sectionIdentity(),sectionAttributes(),sectionBackground(),sectionClass(),sectionFoci(),sectionTraining(),sectionGear(),sectionHP()].join('');
+ renderDraftPicker();
+ $('#audit-count').textContent=s.audit.length;
+ for(const b of $$('[data-dice]'))b.setAttribute('aria-pressed',String(b.dataset.dice===(memory.dice??'digital')));
+ $('#sidebar').innerHTML=sidebar();
+ if(view==='audit')$('#audit-panel').innerHTML=audit();
+ if(view==='sheet')$('#sheet-panel').innerHTML=sheet();
+}
+function openManual(title,groups,act,after){
+ manual={title,groups,act,after};
+ $('#dice-title').textContent=title;
+ $('#dice-tip').textContent=act.type==='ATTR_TOTALS'?'Enter each 3d6 total (3–18) in order. Audit will record the totals, not individual dice.':'Enter the actual die faces, not totals.';
+ $('#dice-form button[type=submit]').textContent=act.type==='ATTR_TOTALS'?'Record totals':'Record roll';
+ let i=0;
+ $('#dice-fields').innerHTML=groups.map(({count,sides,label})=>'<fieldset class="dice-group"><legend>'+h(label)+'</legend><div class="dice-grid">'+
+  Array.from({length:count},(_,j)=>'<label>'+(act.type==='ATTR_TOTALS'?'Total':'Die '+(j+1))+'<input name="die-'+(i++)+'" aria-label="'+h(act.type==='ATTR_TOTALS'?label+' total':label+' die '+(j+1))+'" type="number" inputmode="numeric" min="'+(act.type==='ATTR_TOTALS'?3:1)+'" max="'+sides+'" required step="1"></label>').join('')+'</div></fieldset>').join('');
+ $('#dice-dialog').showModal();$('#dice-fields input').focus();
+}
+function runRoll(title,groups,act,after){
+ if(memory.dice==='manual'){openManual(title,groups,act,after);return;}
+ const dice=groups.flatMap(g=>E.scoreDice(g.count,g.sides));
+ if(record({...act,dice,method:'digital'}))status(after?.(dice)??(title+': '+dice.join(', ')+'.'));
+}
+function download(name,contents,mime){
+ const url=URL.createObjectURL(new Blob([contents],{type:mime}));
+ const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+const fileName=()=>s.identity.name.trim().replace(/[^\w-]+/g,'-').replace(/^-|-$/g,'').slice(0,55)||'SWN-Character';
+function auditFile(){
+ return ['# SWN Character Audit · '+(s.identity.name||'Unnamed character'),
+  'Source: '+D.source.name+' ('+D.source.edition+', '+D.source.pdfDate+'). Printed page references below.',
+  '\n## Current checks',...m.checks.map(x=>'- '+x.msg+' ('+x.page+')'),
+  '\n## Current calculations',...m.trace.map(t=>'- '+t.section+' / '+t.label+': '+t.value+' ('+t.page+')'),
+  '\n## History',...s.audit.flatMap((e,i)=>['\n### '+(i+1)+'. '+e.action,'Time (UTC): '+e.at+(e.source?' · '+e.source:''),
+   ...(e.dice?['Dice: '+e.dice.input+'; '+e.dice.count+'d'+e.dice.sides+'; '+e.dice.faces.join(', ')+(e.dice.groups?'':' = '+e.dice.total)+(e.dice.result!==undefined?' · '+e.dice.result:''),...((e.dice.groups??[]).map(g=>'- '+g.attribute+': '+g.faces.join(' + ')+' = '+g.total))]:[]),
+   ...(e.entered?[e.entered.method,...e.entered.scores.map(x=>'- '+x.attribute+': '+x.total)]:[]),
+   ...e.changes.map(c=>'- '+c.field+': '+summarize(c.before)+' → '+summarize(c.after)),
+   ...(e.derived?['After this event: '+JSON.stringify(e.derived)]:[])]),''].join('\n');
+}
+function sampleDraft(which){
+ if(!memory.states[which])return;
+ const next=memory.states[which], origin=versions[which]??null;
+ openDraft(next,origin);
+}
+function openDraft(next,origin=null){
+ persist();s=next;basis=origin;savedState=origin?JSON.stringify(s):null;
+ opened=new Set(['Identity','Attributes']);status('');persist();showView('build');render();
+}
+window.addEventListener('storage',ev=>{
+ if(!store?.watches(ev.key))return;
+ try{refreshDrafts(store.load());renderDraftPicker();$('#sidebar').innerHTML=sidebar();}catch{}
+});
+document.addEventListener('toggle',ev=>{
+ const n=ev.target;if(n.matches?.('details[data-section]')){if(n.open)opened.add(n.dataset.section);else opened.delete(n.dataset.section);}
+},true);
+document.addEventListener('change',ev=>{
+ const n=ev.target, field=n.dataset.field,v=n.value;
+ if(n.id==='draft-select'){sampleDraft(v);return;}
+ if(n.id==='gear-filter'){gearCategory=v;$('#gear-item').innerHTML=opts(shopOptions(),'');$('#catalog-details').disabled=true;return;}
+ if(n.id==='gear-item'){$('#catalog-details').disabled=!v;return;}
+ if(n.dataset.learning){
+  const skill=n.dataset.learning,step=Number(n.dataset.step);
+  if(record({type:'LEARNING_PICK',skill,step,checked:n.checked})){
+   const controls=$$('[data-learning]').filter(x=>x.dataset.learning===skill&&!x.disabled);
+   (controls.find(x=>Number(x.dataset.step)===step)??controls[0])?.focus({preventScroll:true});
+  }else{n.checked=!n.checked;}
+  return;
+ }
+ if(!field)return;
+ let action=null, redraw=true;
+ if(field.startsWith('identity:')){action={type:'IDENTITY',key:field.split(':')[1],value:v};redraw=false;}
+ else if(field.startsWith('attr:'))action={type:'ASSIGN',index:+field.split(':')[1],value:+v};
+ else if(field.startsWith('focus:'))action={type:'FOCUS',index:+field.split(':')[1],value:v};
+ else if(field.startsWith('equip:'))action={type:'EQUIP',kind:field.split(':')[1],value:v};
+ else if(field.startsWith('place:'))action={type:'PLACE',id:field.split(':')[1],value:v};
+ else if(field.startsWith('pick:'))action={type:'PICK',key:field.split(':')[1],value:v};
+ else if(field==='gift'){action={type:'GIFT',value:v};redraw=false;}
+ else{const simple={ability:'ATTRIBUTE_MODE',boost:'BOOST',background:'BACKGROUND','background-mode':'BACKGROUND_MODE',class:'CLASS','gear-mode':'GEAR_MODE',pack:'PACK','grenade-skill':'GRENADE_SKILL'};if(simple[field])action={type:simple[field],value:v};}
+ if(action){const yes=record(action,redraw);if(yes&&redraw&&document.activeElement===document.body)$$('[data-field]').find(x=>x.dataset.field===field)?.focus({preventScroll:true});}
+});
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ if(b.dataset.view){showView(b.dataset.view);return;}
+ if(b.dataset.dice){memory.dice=b.dataset.dice;persist();render();return;}
+ if(b.id==='new'){openDraft(E.initial());status('New character started. Previous drafts remain in the menu.');return;}
+ if(b.id==='all-open'||b.id==='all-close'){
+  const open=b.id==='all-open';for(const el of $$('[data-section]')){el.open=open;if(open)opened.add(el.dataset.section);else opened.delete(el.dataset.section);}
+  return;
+ }
+ const idx=Number(b.dataset.index);
+ switch(b.dataset.action){
+ case 'info':ev.preventDefault();ev.stopPropagation();showRules(b.dataset.info,b);break;
+ case 'attribute-info':showAttributeRules(b.dataset.attr,b);break;
+ case 'topic-details':showTopic(b.dataset.kind,b.dataset.topic,b);break;
+ case 'catalog-details':{const key=$('#gear-item')?.value;if(key)showTopic('gear',key,b);break;}
+ case 'view-sheet':showView('sheet');$('#tab-sheet').focus();break;
+ case 'clear-learning':record({type:'CLEAR_LEGACY_LEARNING',index:idx});break;
+ case 'attr-totals':
+  openManual('Enter physical attribute totals',D.attrs.map(k=>({count:1,sides:18,label:labels[k]})),{type:'ATTR_TOTALS'},()=> 'Recorded the six physical dice totals in Audit.');break;
+ case 'attr-dice':
+  runRoll('Starting attributes',D.attrs.map(k=>({count:3,sides:6,label:labels[k]})),{type:'ATTR_DICE'},()=> 'Recorded all six groups. The original dice are in Audit.');break;
+ case 'bg-dice':
+  runRoll('Background',[{count:1,sides:20,label:'Background d20'}],{type:'BACKGROUND'},d=>'Rolled '+d[0]+': '+s.background+'.');break;
+ case 'bg-roll':{
+  const table=$('#table-'+idx)?.value??'learning', label=table==='growth'?'Growth':'Learning';
+  runRoll('Background '+label,[{count:1,sides:table==='growth'?6:8,label}],{type:'BG_ROLL',index:idx,table},d=>label+' roll '+(idx+1)+': '+d[0]+'.');break;
+ }
+ case 'class-roll':
+  runRoll('Random class',[{count:1,sides:6,label:'Class d6'}],{type:'CLASS_ROLL'},()=>classLabel(s.className)+'.');break;
+ case 'hp':
+  runRoll('Starting hit points',[{count:1,sides:6,label:'Hit points d6'}],{type:'HP'},d=>'Rolled '+d[0]+'. Maximum HP is '+m.hp+'.');break;
+ case 'credits':
+  runRoll('Starting credits',[{count:2,sides:6,label:'Starting credits'}],{type:'CREDITS'},()=> 'Starting credits: '+fmt(m.start)+'.');break;
+ case 'buy':{const v=$('#gear-item')?.value,q=Number($('#gear-qty')?.value);
+  if(!v){status('Choose a catalog item first.',true);break;}
+  if(record({type:'BUY',value:v,qty:q})){status('Added '+q+' × '+v+'.');$('#gear-item').value=v;$('#catalog-details').disabled=false;}
+  break;}
+ case 'remove':record({type:'REMOVE',id:b.dataset.id});break;
+ case 'view-audit':showView('audit');$('#tab-audit').focus();break;
+ case 'export':
+  download(fileName()+'.json',JSON.stringify({game:'Stars Without Number Revised',format:'swn-character-v1',source: D.source,character:s,calculations:m.trace,validation:m.checks},null,2),'application/json');status('Exported character JSON with its audit trail.');break;
+ case 'audit-export': download(fileName()+'-Audit.md',auditFile(),'text/markdown');status('Exported the readable audit.');break;
+ case 'import':$('#import-file').click();break;
+ case 'print':showView('sheet');window.print();break;
+ }
+});
+$('.tabs').addEventListener('keydown',ev=>{
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;
+ const tabs=$$('.tabs [role=tab]'),current=tabs.indexOf(document.activeElement);
+ if(current<0)return;
+ ev.preventDefault();const pos=ev.key==='Home'?0:ev.key==='End'?tabs.length-1:(current+(ev.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+ showView(tabs[pos].dataset.view);tabs[pos].focus();
+});
+$('#dice-form').addEventListener('submit',ev=>{
+ ev.preventDefault();if(!manual)return;
+ const {act,after,title}=manual, dice=$$('#dice-fields input').map(x=>Number(x.value));
+ const event=act.type==='ATTR_TOTALS'?{...act,totals:dice}:{...act,dice,method:'manual'};
+ if(record(event)){
+  $('#dice-dialog').close();manual=null;
+  status(after?.(dice)??(title+' recorded.'));
+ }
+});
+$('#dice-cancel').addEventListener('click',()=>{$('#dice-dialog').close();manual=null;});
+$('#dice-dialog').addEventListener('cancel',()=>{manual=null;});
+$('#import-file').addEventListener('change',async e=>{
+ const [f]=e.target.files;if(!f)return;
+ try{if(f.size>10*1024*1024)throw Error('Character imports must be smaller than 10 MB.');
+  const next=E.importState(JSON.parse(await f.text()));openDraft(next);status('Imported the character and its audit as a separate local draft.');}
+ catch(err){reportError(err);}finally{e.target.value='';}
+});
+$('#rules-close').addEventListener('click',()=>$('#rules-dialog').close());
+$('#rules-reference').textContent='Rules reference: '+D.source.label;
+persist();render();
+})(globalThis.SWNData,globalThis.SWNEngine,globalThis.SWNHelp,globalThis.SWNDraftStore);

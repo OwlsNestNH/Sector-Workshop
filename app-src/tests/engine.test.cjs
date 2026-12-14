@@ -1,0 +1,365 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const D=require('../src/data');
+const E=require('../src/engine');
+const n=()=>E.initial('fixture','2026-12-14T12:00:00.000Z');
+const apply=(state,...actions)=>actions.reduce((s,a)=>E.apply(s,a,'2026-12-14T12:01:00.000Z'),state);
+const pick=(key,value)=>({type:'PICK',key,value});
+const focus=(index,value)=>({type:'FOCUS',index,value});
+const career=value=>({type:'CLASS',value});
+const hp=(die,method='manual')=>({type:'HP',dice:[die],method});
+const bg=value=>({type:'BACKGROUND',value});
+const modes=value=>({type:'BACKGROUND_MODE',value});
+const choose=state=>E.compute(state);
+test('source data: twenty actual backgrounds and all ten core packs',()=>{
+ assert.equal(Object.keys(D.backgrounds).length,20);assert.equal(Object.keys(D.packs).length,10);
+ for(const b of Object.values(D.backgrounds)){assert.equal(b.growth.length,6);assert.equal(b.learning.length,8);assert.equal(b.quick.length,2);}
+ for(const p of Object.values(D.packs))for(const row of p.slice(1))assert.ok(D.catalog[Array.isArray(row)?row[0]:row]);
+});
+test('standard array swaps values and cannot take replacement 14',()=>{
+ const s=apply(n(),{type:'ASSIGN',index:1,value:14});
+ assert.deepEqual(s.base,[12,14,11,10,9,7]);
+ assert.throws(()=>apply(s,{type:'BOOST',value:'CON'}),/Only rolled/);
+ assert.throws(()=>apply(n(),{type:'ASSIGN',index:0,value:18}),/standard array/);
+});
+test('manual attribute dice save all faces, grouped in order; replacement is a separate event',()=>{
+ const dice=[4,4,4,5,4,5,1,1,1,4,4,3,4,3,3,3,3,2];
+ const s=apply(n(),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_DICE',dice,method:'manual'},{type:'BOOST',value:'CHA'});
+ assert.deepEqual(s.base,[12,14,3,11,10,8]);
+ assert.equal(s.audit.at(-2).dice.input,'Physical dice');assert.deepEqual(s.audit.at(-2).dice.faces,dice);
+ assert.deepEqual(s.audit.at(-2).dice.groups.at(-1),{attribute:'CHA',faces:[3,3,2],total:8});
+ assert.equal(s.audit.at(-1).dice,null);assert.equal(choose(s).attrs.at(-1),14);
+ assert.throws(()=>apply(s,{type:'ATTR_DICE',dice:[6,7]}),/18 separate/);
+});
+test('d20 backgrounds align with book and roll event names its result',()=>{
+ const s=apply(n(),{type:'BACKGROUND',dice:[20],method:'digital'});
+ assert.equal(s.background,'Worker');assert.equal(s.audit.at(-1).dice.result,'Worker');
+});
+test('quick background grants the free skill once and handles a weapon choice',()=>{
+ const a=choose(apply(n(),bg('Pilot'),pick('bg-quick1','Shoot')));
+ assert.deepEqual(a.skills,{Pilot:0,Fix:0,Shoot:0});
+});
+test('Learning repeat becomes level 1, and a third grant redirects to a different eligible skill',()=>{
+ const z=apply(n(),bg('Spacer'),modes('pick'),pick('bg-pick0','Fix'),pick('bg-pick1','Fix'));
+ const a=choose(z);assert.equal(a.skills.Fix,1);
+ assert.ok(a.pending.find(x=>x.key==='bg-picked1-replace')?.opts.includes('Lead'));
+ const b=choose(apply(z,pick('bg-picked1-replace','Lead')));
+ assert.equal(b.skills.Fix,1);assert.equal(b.skills.Lead,0);
+ assert.throws(()=>apply(z,pick('Hobby','Fix')), /not available/);
+});
+test('Any Skill is not a selection on the Learning pick path',()=>{
+ const a=choose(apply(n(),bg('Dilettante'),modes('pick')));
+ assert.ok(!a.pending.find(x=>x.key==='bg-pick0').opts.includes('Any'));
+});
+test('Growth grants split-able points, caps stats at 18, then distinguishes Learning rolls',()=>{
+ let s=apply(n(),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_DICE',dice:[6,6,5,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4]},bg('Barbarian'),modes('roll'),
+  {type:'BG_ROLL',index:0,table:'growth',dice:[2],method:'manual'},pick('bg-0-attr0','STR'));
+ assert.throws(()=>apply(s,pick('bg-0-attr1','STR')),/not available/);
+ s=apply(s,pick('bg-0-attr1','DEX'),{type:'BG_ROLL',index:1,table:'learning',dice:[5]});
+ const a=choose(s);
+ assert.equal(a.attrs[0],18);assert.equal(a.attrs[1],13);assert.equal(a.skills.Notice,0);
+ assert.equal(s.audit.at(-1).dice.sides,8);assert.equal(s.audit.at(-1).dice.result,'Notice');
+});
+test('class bonuses, current saves and HP use the documented final-touches rule',()=>{
+ const dice=[4,4,4,5,4,5,1,1,1,4,4,3,4,3,3,3,3,2];
+ for(const cls of ['Warrior','Expert / Warrior']){
+  const s=apply(n(),career(cls),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_DICE',dice},hp(1));
+  const a=choose(s);assert.equal(a.hp,3);assert.equal(a.bab,1);
+  assert.deepEqual(a.saves,{Physical:15,Evasion:14,Mental:15});
+ }
+ const e=choose(apply(n(),career('Expert'),hp(4)));assert.equal(e.hp,4);assert.equal(e.bab,0);
+});
+test('focus slots can make rank 2 without granting the bonus skill twice',()=>{
+ const a=choose(apply(n(),career('Warrior'),focus(0,'Gunslinger'),focus(1,'Gunslinger')));
+ assert.equal(a.focus.Gunslinger,2);assert.equal(a.skills.Shoot,0);
+ assert.throws(()=>apply(n(),career('Expert'),focus(1,'Gunslinger')),/does not match/);
+});
+test('Expert / Warrior gets three slots and no full-class reroll or auto-hit',()=>{
+ const a=choose(apply(n(),career('Expert / Warrior'),focus(0,'Die Hard'),focus(1,'Tinker'),focus(2,'Armsman'),hp(3)));
+ assert.equal(a.slots.length,3);assert.equal(a.hp,7);
+ assert.equal(a.classNotes.length,1);
+});
+test('Psychic can pick a discipline twice and gains a rank 1 technique',()=>{
+ const a=choose(apply(n(),career('Psychic'),pick('psi0','Metapsionics'),pick('psi1','Metapsionics'),pick('tech-Metapsionics','Cloak Powers'),focus(0,'Ironhide')));
+ assert.equal(a.psychic.Metapsionics,1);assert.equal(a.techniques.Metapsionics,'Cloak Powers');
+ assert.equal(a.effort,3);assert.equal(a.ac,16);
+});
+test('Partial Psychic training stays within its chosen discipline',()=>{
+ const z=apply(n(),career('Expert / Psychic'),pick('psi0','Telepathy'),focus(0,'Psychic Training'));
+ assert.deepEqual(choose(z).pending.find(x=>x.key==='training0').opts,['Telepathy']);
+ const a=choose(apply(z,pick('training0','Telepathy'),pick('tech-Telepathy','Facile Mind')));
+ assert.equal(a.psychic.Telepathy,1);assert.equal(a.effort,3);
+});
+test('two credit methods are alternatives; stored history is not current inventory',()=>{
+ const z=apply(n(),{type:'PACK',value:'Scout'});
+ assert.equal(choose(z).cash,25);assert.throws(()=>apply(z,{type:'CREDITS',dice:[3,4]}),/alternative/);
+ const s=apply(z,{type:'GEAR_MODE',value:'buy'},{type:'CREDITS',dice:[3,4]},{type:'BUY',value:'Laser Pistol',qty:1});
+ assert.equal(choose(s).cash,500);assert.equal(choose(s).items.length,1);
+ const b=choose(apply(s,{type:'GEAR_MODE',value:'pack'}));
+ assert.equal(b.cash,25);assert.ok(!b.items.some(i=>i.name==='Laser Pistol'));
+ assert.ok(s.audit.some(e=>e.action.includes('Scout')));
+});
+test('untrained attack penalty, laser accuracy, ranged skill damage, no double armor',()=>{
+ const w=apply(n(),career('Warrior'),focus(0,'Gunslinger'),focus(1,'Sniper'),{type:'ASSIGN',index:1,value:14},{type:'PACK',value:'Gunslinger'});
+ const a=choose(w),gun=a.weapons.find(x=>x.name==='Laser Pistol'),knife=a.weapons.find(x=>x.name==='Monoblade Knife');
+ assert.equal(gun.hit,4);assert.equal(gun.damage,'1d6+2');assert.equal(knife.hit,0);assert.equal(a.ac,14);
+ const b=choose(apply(n(),{type:'PACK',value:'Blade'}));assert.equal(b.ac,15);
+});
+test('primitive shield adds one to existing 13 base, or raises 10 to 13',()=>{
+ const z=apply(n(),{type:'PACK',value:'Barbarian'});
+ assert.equal(choose(z).ac,14);assert.equal(choose(apply(z,{type:'EQUIP',kind:'armor',value:'none'})).ac,13);
+});
+test('bare hands have skill damage and Unarmed Combatant grants 1d8 at Punch 1',()=>{
+ const s=apply(n(),career('Warrior'),focus(0,'Unarmed Combatant'),focus(1,'Close Combatant'),pick('focus-skill1','Punch'));
+ const w=choose(s).weapons[0];assert.equal(w.damage,'1d8+2');assert.equal(w.shock,2);assert.equal(w.vs,15);
+});
+test('free item cost, lack of funds and refunds tracked accurately',()=>{
+ const s=apply(n(),{type:'GEAR_MODE',value:'buy'},{type:'CREDITS',dice:[1,1]},{type:'BUY',value:'Laser Pistol'});
+ assert.equal(choose(s).cash,0);
+ assert.throws(()=>apply(s,{type:'BUY',value:'Compad'}),/Not enough/);
+ assert.equal(choose(apply(s,{type:'REMOVE',id:s.purchases[0].id})).cash,200);
+});
+test('manual and digital class roll both preserve raw faces and map result',()=>{
+ const s=apply(n(),{type:'CLASS_ROLL',dice:[6],method:'manual'});
+ assert.equal(s.className,'Psychic / Warrior');assert.equal(s.audit.at(-1).dice.result,s.className);
+});
+test('import round-trips choices and adds an event without overwriting the existing draft',()=>{
+ const z=apply(n(),bg('Noble'),hp(4));const b=E.importState({character:JSON.parse(JSON.stringify(z))});
+ assert.notEqual(b.id,z.id);assert.equal(b.audit.at(-1).action,'Import character JSON');assert.deepEqual(choose(b),choose(z));
+ assert.throws(()=>E.importState({foo:'x'}),/not a supported/);
+});
+test('complete Expert build has zero missing required inputs',()=>{
+ const s=apply(n(),{type:'IDENTITY',key:'name',value:'Mira Vale'},{type:'IDENTITY',key:'goal',value:'Find a missing ship'},
+  bg('Scholar'),career('Expert'),focus(0,'Connected'),focus(1,'Specialist'),pick('specialty1','Program'),pick('Hobby','Pilot'),{type:'PACK',value:'Civilian'},hp(3));
+ assert.deepEqual(choose(s).checks.filter(q=>q.kind==='required'),[]);
+ assert.equal(choose(s).skills.Connect,1);assert.equal(choose(s).skills.Program,0);
+ assert.ok(!Object.keys(s).includes('traveller'));
+});
+
+const learn=(skill,step,checked=true)=>({type:'LEARNING_PICK',skill,step,checked});
+test('Learning checklist: two picks are enforced and disabling additions never prevents removal',()=>{
+ const a=apply(n(),bg('Criminal'),modes('pick'),learn('Notice',1),learn('Talk',1));
+ assert.equal(E.learningGrid(a).remaining,0);assert.equal(choose(a).skills.Notice,0);
+ assert.throws(()=>apply(a,learn('Connect',1)),/Both Learning picks/);
+ const b=apply(a,learn('Notice',1,false));
+ assert.equal(E.learningGrid(b).remaining,1);assert.ok(!Object.hasOwn(choose(b).skills,'Notice'));
+ assert.equal(b.audit.at(-1).action,'Remove Learning pick: Notice');
+ assert.equal(b.audit.at(-1).source,'pp. 9, 11');
+});
+test('Learning checklist: select the same non-free skill twice and remove the second choice',()=>{
+ const a=apply(n(),bg('Criminal'),modes('pick'),learn('Notice',1),learn('Notice',2));
+ assert.equal(choose(a).skills.Notice,1);
+ assert.throws(()=>apply(a,learn('Notice',1,false)),/last pick/);
+ assert.equal(choose(apply(a,learn('Notice',2,false))).skills.Notice,0);
+});
+test('Learning checklist: free Sneak consumes no pick and only takes one direct upgrade',()=>{
+ const a=apply(n(),bg('Criminal'),modes('pick'));
+ assert.equal(E.learningGrid(a).freeSkill,'Sneak');assert.equal(E.learningGrid(a).used,0);
+ const b=apply(a,learn('Sneak',1));assert.equal(choose(b).skills.Sneak,1);
+ assert.throws(()=>apply(b,learn('Sneak',2)),/rank cap/);
+});
+test('Learning checklist expands eligible combat skills, but not the random-only Any Skill entry',()=>{
+ const a=apply(n(),bg('Criminal'),modes('pick'),learn('Punch',1),learn('Punch',2));
+ assert.equal(choose(a).skills.Punch,1);
+ assert.equal(a.picks['bg-pick0'],'Combat');assert.equal(a.picks['bg-picked0'],'Punch');
+ const b=apply(n(),bg('Dilettante'),modes('pick'));
+ assert.ok(!E.learningGrid(b).rows.some(r=>r.skill==='Any'));assert.throws(()=>apply(b,learn('Punch',1)),/not available/);
+});
+test('Learning checklist reads existing exports without rewriting old picks or superseding rolled training',()=>{
+ const legacy=apply(n(),bg('Criminal'),modes('pick'),pick('bg-pick0','Notice'),pick('bg-pick1','Combat'),pick('bg-picked1','Stab'));
+ const grid=E.learningGrid(E.importState({character:legacy}));
+ assert.deepEqual(grid.slots.map(x=>x.skill),['Notice','Stab']);assert.equal(grid.remaining,0);
+ const quick=apply(legacy,modes('quick'));assert.equal(E.learningGrid(quick),null);
+ assert.deepEqual(choose(quick).skills,{Sneak:0,Connect:0,Talk:0});
+ const rolled=apply(quick,modes('roll'),{type:'BG_ROLL',index:0,table:'learning',dice:[4]});
+ assert.equal(choose(rolled).skills.Notice,0);assert.equal(E.learningGrid(rolled),null);
+});
+test('unresolved combat choice in an old save can be resolved or cleared without rewriting the other pick',()=>{
+ const legacy=apply(n(),bg('Criminal'),modes('pick'),pick('bg-pick0','Notice'),pick('bg-pick1','Combat'));
+ assert.equal(E.learningGrid(legacy).slots[1].skill,'');
+ const x=apply(legacy,{type:'CLEAR_LEGACY_LEARNING',index:1});
+ assert.deepEqual(E.learningGrid(x).slots.map(z=>z?.skill??null),['Notice',null]);
+ assert.deepEqual(choose(apply(legacy,pick('bg-picked1','Shoot'))).skills,{Sneak:0,Notice:0,Shoot:0});
+});
+
+test('physical attribute totals render as named entries without fabricating die faces',()=>{
+ const values=[12,14,3,11,10,8];
+ const initial=apply(n(),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_TOTALS',totals:values});
+ assert.deepEqual(choose(initial).attrs,values);assert.equal(initial.attrDice,null);
+ assert.equal(initial.audit.at(-1).dice,null);
+ assert.deepEqual(initial.audit.at(-1).entered.scores,D.attrs.map((attribute,i)=>({attribute,total:values[i]})));
+ assert.match(choose(initial).trace.find(x=>x.label.includes('entered totals')).value,/CON: 3/);
+ assert.notEqual(choose(initial).checks.find(x=>x.msg.includes('six attribute totals'))?.kind,'required');
+ const next=apply(initial,{type:'BOOST',value:'CON'});
+ assert.equal(choose(next).attrs[2],14);assert.equal(next.audit.at(-2).entered.scores[2].total,3);
+ assert.equal(next.audit.at(-1).entered,undefined);
+});
+test('physical entry validates order and range; replacing scores preserves prior audit',()=>{
+ const start=apply(n(),{type:'ATTRIBUTE_MODE',value:'rolled'});
+ for(const totals of [[2,12,12,12,12,12],[19,12,12,12,12,12],[14,14,14,14,14],[14,14,14,14,14,14.5]])
+  assert.throws(()=>apply(start,{type:'ATTR_TOTALS',totals}),/six whole attribute totals/);
+ let state=apply(start,{type:'ATTR_TOTALS',totals:[11,11,11,11,11,11]},{type:'ATTR_DICE',dice:Array(18).fill(4),method:'manual'});
+ assert.equal(state.attrTotals,null);assert.equal(state.attrDice.length,6);
+ assert.equal(state.audit.at(-2).entered.scores[0].total,11);
+ state=apply(state,{type:'ATTRIBUTE_MODE',value:'array'},{type:'ATTRIBUTE_MODE',value:'rolled'});
+ assert.equal(choose(state).attrs[0],12);
+ assert.ok(state.audit.some(e=>e.entered));
+});
+test('physical totals survive array/roll changes and version-one import',()=>{
+ const totals=[18,13,12,10,10,3];
+ let state=apply(n(),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_TOTALS',totals},{type:'ATTRIBUTE_MODE',value:'array'});
+ assert.deepEqual(choose(state).attrs,D.array);
+ state=apply(E.importState({character:state}),{type:'ATTRIBUTE_MODE',value:'rolled'});
+ assert.deepEqual(choose(state).attrs,totals);
+ assert.equal(state.audit.some(e=>e.entered?.scores[0].total===18),true);
+});
+test('inline help covers every core skill and focus',()=>{
+ const H=require('../src/help.js');
+ for(const n of [...D.skills,...Object.keys(D.psionics)])assert.ok(H.skills[n]?.length>10,n);
+ for(const n of Object.keys(D.foci))assert.equal(H.foci[n]?.length,2,n);
+ for(const name of ['Compad','Lazarus Patch','Postech Toolkit','Type A Cell'])assert.ok(H.gear[name]?.length>10,name);
+});
+test('portable app does not ship outbound links or document URLs',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const f=fs.readFileSync(path.join(__dirname,'../dist/index.html'),'utf8');
+ assert.ok(f.includes('SWN Freebooter'));
+ assert.doesNotMatch(f,/drive\.google|target="_blank"|www\.swnfreebooter/);
+ for(const m of f.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g))assert.match(m[1],/^#/);
+});
+
+test('public-facing hub has valid static routes and only the approved resource pages link out',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const dir=path.join(__dirname,'../dist/hub');
+ const pages=['index.html','creator.html','changelog.html','resources.html','usage.html'];
+ for(const name of pages){
+  const f=fs.readFileSync(path.join(dir,name),'utf8');
+  assert.doesNotMatch(f,/drive\.google|Crow-Memory|owlsnestnh\.github\.io\/Traveller-Tools|(?<=<title>)(?:Stars Without Number)/i);
+  for(const m of f.matchAll(/<(?:a|link)\b[^>]*\bhref="([^"]+)"/g)){
+   const u=m[1];if(u.startsWith('#'))continue;
+   if(u.startsWith('https://')){assert.ok(['resources.html','usage.html'].includes(name),name+' outbound link '+u);continue;}
+   assert.ok(fs.existsSync(path.join(dir,u.split('#')[0])),name+' missing '+u);
+  }
+ }
+ const home=fs.readFileSync(path.join(dir,'index.html'),'utf8');
+ assert.match(home,/Launch Character Creator Beta/);
+ const usage=fs.readFileSync(path.join(dir,'usage.html'),'utf8');
+ for(const lex of ['Kevin Crawford','Sine Nomine Publishing','not affiliated','free and non-commercial','Deluxe-only','No OGL'])assert.ok(usage.includes(lex),lex);
+ assert.match(fs.readFileSync(path.join(dir,'creator.html'),'utf8'),/href="index\.html">Tool Hub/);
+ assert.doesNotMatch(fs.readFileSync(path.join(dir,'creator.html'),'utf8'),/https:\/\//);
+});
+
+test('Lightweight is the single canonical rulebook reference',()=>{
+ assert.equal(D.source.pdfDate,'2018-01-14');
+ assert.match(D.source.edition,/Lightweight PDF/);
+ assert.equal(D.source.crossReferences.tinker,'p. 90');
+ assert.equal(D.source.crossReferences.punchFocus,'Unarmed Combatant');
+ assert.ok(D.foci[D.source.crossReferences.punchFocus]);
+});
+
+test('old character JSON still imports without a ruleset choice or lost audit history',()=>{
+ const old=apply(n(),career('Expert'),hp(3));
+ const imported=E.importState({character:JSON.parse(JSON.stringify(old))});
+ assert.deepEqual(imported.audit.slice(0,-1),old.audit);
+ assert.deepEqual(choose(imported),choose(old));
+ assert.equal(imported.ruleReference,undefined);
+});
+
+test('both creator entry points identify the canonical source in UI and exports without a toggle',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ for(const name of ['index.html','hub/creator.html']){
+  const f=fs.readFileSync(path.join(__dirname,'../dist',name),'utf8');
+  const source=f.indexOf('id="rules-reference"');
+  assert.ok(source>0&&source<f.indexOf('role="tablist"'));
+  assert.match(f,/source: D\.source/);
+  assert.match(f,/Personal gear modification/);
+  assert.doesNotMatch(f,/id="reference-lightweight"|RULE_REFERENCE/);
+ }
+});
+
+const backgroundRoll=(index,table,die,method='manual')=>({type:'BG_ROLL',index,table,dice:[die],method});
+test('background rows show exact skills and ranks from the reported Criminal rolls',()=>{
+ const s=apply(n(),bg('Criminal'),modes('roll'),backgroundRoll(0,'learning',6),backgroundRoll(1,'learning',8,'digital'),backgroundRoll(2,'growth',6));
+ let m=choose(s);
+ assert.deepEqual(m.backgroundRolls.map(r=>[r.label,r.skill?.name,r.skill?.rank]),[
+  ['Sneak','Sneak',1],['Trade','Trade',0],['Any non-psychic skill',undefined,undefined]
+ ]);
+ assert.equal(m.backgroundRolls[2].choicePending,true);
+ const complete=apply(s,pick('bg-roll2','Notice'));
+ m=choose(complete);assert.deepEqual(m.backgroundRolls[2].skill,{name:'Notice',rank:0});
+ assert.equal(m.backgroundRolls[2].choicePending,false);
+ assert.equal(m.skills.Notice,0);
+ assert.deepEqual(choose(E.importState(complete)).backgroundRolls,m.backgroundRolls);
+ const rerolled=apply(complete,backgroundRoll(2,'learning',1));
+ assert.equal(choose(rerolled).backgroundRolls[2].skill.name,'Administer');
+ assert.equal(choose(rerolled).skills.Notice,undefined);
+ assert.ok(rerolled.audit.some(e=>e.changes.some(c=>c.after?.['bg-roll2']==='Notice')));
+});
+test('background rows show growth allocations and capped duplicate replacement without guessing',()=>{
+ const growth=apply(n(),bg('Criminal'),modes('roll'),backgroundRoll(0,'growth',2),pick('bg-0-attr0','INT'));
+ assert.deepEqual(choose(growth).backgroundRolls[0].growth,[{attribute:'INT',before:10,after:11}]);
+ assert.equal(choose(growth).backgroundRolls[0].choicePending,true);
+ const twice=apply(growth,pick('bg-0-attr1','INT'));
+ assert.equal(choose(twice).backgroundRolls[0].choicePending,false);
+ assert.equal(choose(twice).backgroundRolls[0].growth[1].after,12);
+ const dup=apply(n(),bg('Criminal'),modes('roll'),backgroundRoll(0,'learning',6),backgroundRoll(1,'learning',6));
+ assert.equal(choose(dup).backgroundRolls[1].skill,null);
+ assert.equal(choose(dup).backgroundRolls[1].choicePending,true);
+ const replacement=apply(dup,pick('bg-roll1-replace','Notice'));
+ assert.deepEqual(choose(replacement).backgroundRolls[1].skill,{name:'Notice',rank:0});
+ assert.equal(choose(apply(replacement,modes('quick'))).backgroundRolls.every(x=>x===null),true);
+ const capped=apply(n(),bg('Criminal'),modes('roll'),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_TOTALS',totals:[12,12,12,18,18,18]},backgroundRoll(0,'growth',2));
+ assert.equal(choose(capped).backgroundRolls[0].capped,true);
+ assert.equal(choose(capped).backgroundRolls[0].choicePending,false);
+});
+
+test('import rejects malformed nested audit dice and entries before creating a draft',()=>{
+ const mk=props=>{const s=n();Object.assign(s.audit[0],props);return s;};
+ assert.throws(()=>E.importState(mk({dice:{count:1,sides:6,faces:null}})),/Invalid audit/);
+ assert.throws(()=>E.importState(mk({changes:[null]})),/Invalid audit/);
+ assert.throws(()=>E.importState(mk({entered:{method:'Manual',scores:[null]}})),/Invalid audit/);
+ assert.throws(()=>E.importState(mk({dice:{count:2,sides:6,faces:[1,8],total:9}})),/Invalid audit/);
+ assert.equal(E.importState(n()).audit.length,2);
+});
+
+test('not-carried armor is not re-equipped by Auto and noncarried weapons are not in combat',()=>{
+ let s=apply(n(),{type:'PACK',value:'Soldier'});
+ const armor=choose(s).armor, rifle=choose(s).items.find(i=>i.name==='Combat Rifle');
+ s=apply(s,{type:'EQUIP',kind:'armor',value:'none'},{type:'PLACE',id:armor.id,value:'Not carried'},{type:'PLACE',id:rifle.id,value:'Not carried'},{type:'EQUIP',kind:'armor',value:'auto'});
+ assert.equal(choose(s).armor,undefined);
+ assert.equal(choose(s).weapons.some(w=>w.id===rifle.id),false);
+ assert.equal(choose(s).items.find(i=>i.id===armor.id).load,0);
+ s=apply(s,{type:'EQUIP',kind:'armor',value:armor.id});
+ assert.equal(choose(s).armor.id,armor.id);
+ assert.equal(choose(s).items.find(i=>i.id===armor.id).place,'Ready');
+});
+
+test('Close Combatant 2 removes the AC cutoff only on existing melee Shock',()=>{
+ const s=apply(n(),career('Warrior'),focus(0,'Close Combatant'),focus(1,'Close Combatant'),pick('focus-skill0','Stab'),{type:'PACK',value:'Soldier'});
+ const ws=choose(s).weapons;
+ assert.equal(ws.find(w=>w.name==='Knife').vs,'any');
+ assert.equal(ws.find(w=>w.name==='Knife').shock,2);
+ assert.equal(ws.find(w=>w.name==='Combat Rifle').shock,0);
+ assert.equal(ws.find(w=>w.name==='Unarmed').shock,0);
+});
+
+test('Grenade attacks can use Exert, are ranged, and show the printed 2d6 blast damage',()=>{
+ let s=apply(n(),career('Warrior'),bg('Peasant'),{type:'GEAR_MODE',value:'buy'},{type:'CREDITS',dice:[5,5]},
+   {type:'BUY',value:'Grenade'},{type:'ASSIGN',index:1,value:14});
+ const grenade=()=>choose(s).weapons.find(w=>w.name==='Grenade');
+ assert.equal(grenade().skill,'Shoot');
+ assert.equal(grenade().hit,0);
+ s=apply(s,{type:'GRENADE_SKILL',value:'Exert'});
+ assert.equal(grenade().skill,'Exert');
+ assert.equal(grenade().hit,2);
+ assert.equal(grenade().damage,'2d6');
+ assert.equal(grenade().shock,0);
+ assert.match(s.audit.at(-1).source,/p\. 66/);
+});
+
+test('two identical Growth rolls identify the originating roll on each allocation label',()=>{
+ const s=apply(n(),bg('Criminal'),modes('roll'),backgroundRoll(0,'growth',2),backgroundRoll(1,'growth',2));
+ const rows=choose(s).pending.filter(q=>/^bg-[01]-attr/.test(q.key));
+ assert.ok(rows.slice(0,2).every(q=>q.label.startsWith('Roll 1:')));
+ assert.ok(rows.slice(2).every(q=>q.label.startsWith('Roll 2:')));
+});

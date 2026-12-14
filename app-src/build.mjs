@@ -1,0 +1,14 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.dirname(fileURLToPath(import.meta.url));
+const read=f=>fs.readFileSync(path.join(root,'src',f),'utf8');
+const style='<style>\n'+read('style.css')+'\n</style>';
+const scripts=['data.js','engine.js','help.js','storage.js','app.js'].map(f=>'<script>\n'+read(f).replace(/<\/script/ig,'<\\/script')+'\n</script>').join('\n');
+fs.mkdirSync(path.join(root,'dist'),{recursive:true});
+const creator=read('index.html').replace('<!-- STYLE -->',()=>style).replace('<!-- SCRIPTS -->',()=>scripts);
+fs.writeFileSync(path.join(root,'dist','index.html'),creator.replace('<!-- HUB LINK -->',''));
+const hub=path.join(root,'dist','hub');
+fs.mkdirSync(hub,{recursive:true});
+for(const name of fs.readdirSync(path.join(root,'src','hub'))) fs.copyFileSync(path.join(root,'src','hub',name),path.join(hub,name));
+fs.writeFileSync(path.join(hub,'creator.html'),creator.replace('<!-- HUB LINK -->','<a class="hub-link" href="index.html">Tool Hub</a>'));
