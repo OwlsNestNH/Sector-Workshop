@@ -91,6 +91,28 @@ test('Partial Psychic training stays within its chosen discipline',()=>{
  const a=choose(apply(z,pick('training0','Telepathy'),pick('tech-Telepathy','Facile Mind')));
  assert.equal(a.psychic.Telepathy,1);assert.equal(a.effort,3);
 });
+test('full and partial Psychics have at least 1 Effort with rank-zero disciplines',()=>{
+ for(const cls of ['Psychic','Expert / Psychic','Psychic / Warrior']){
+  for(const wis of [3,6,10]){
+   const picks=[pick('psi0','Biopsionics'),...(cls==='Psychic'?[pick('psi1','Teleportation')]:[])];
+   const s=apply(n(),career(cls),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_TOTALS',totals:[10,10,3,10,wis,10]},...picks);
+   const a=choose(s), context=cls+' with CON 3 and WIS '+wis;
+   assert.equal(a.effort,1,context);
+   assert.equal(s.audit.at(-1).derived.effort,1,context+' audit');
+   const calculation=a.trace.find(row=>row.label==='Maximum Effort');
+   assert.match(calculation.value,/max\(1,/);
+   assert.match(calculation.page,/17–18/);
+  }
+ }
+});
+test('Psychic Training and Refinement add to base Effort after its minimum',()=>{
+ const weak=[career('Psychic'),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_TOTALS',totals:[10,10,3,10,3,10]}];
+ const training=choose(apply(n(),...weak,pick('psi0','Biopsionics'),pick('psi1','Teleportation'),focus(0,'Psychic Training'),pick('training0','Telepathy')));
+ assert.equal(training.effort,2,'Training remains +1 even with only rank-zero disciplines');
+ const refined=apply(n(),...weak,pick('psi0','Metapsionics'),pick('psi1','Metapsionics'));
+ assert.equal(choose(refined).effort,2,'Refinement adds to the floored base');
+ assert.equal(choose(apply(refined,focus(0,'Psychic Training'),pick('training0','Telepathy'))).effort,3,'The two bonuses stack');
+});
 test('two credit methods are alternatives; stored history is not current inventory',()=>{
  const z=apply(n(),{type:'PACK',value:'Scout'});
  assert.equal(choose(z).cash,25);assert.throws(()=>apply(z,{type:'CREDITS',dice:[3,4]}),/alternative/);

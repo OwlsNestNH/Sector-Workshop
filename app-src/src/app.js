@@ -39,7 +39,7 @@ const referenceNotes={
  Background:[['Choose or roll a background, then use Quick Skills, pick two Learning skills, or make three Growth/Learning rolls','p. 9'],['All twenty background tables','pp. 10–15']],
  Class:[['Pick the class that represents your adventuring training','p. 16'],['Expert and Psychic abilities','p. 17'],['Warriors and Adventurers with two partial classes','p. 18']],
  Foci:[['Focus slots, bonus-skill grants, and rank-two stacking','p. 19'],['Full core focus descriptions','pp. 20–23']],
- Training:[['Skill ranks, repeated grants, and starting rank limits','pp. 7, 9'],['Outside-interest skill','p. 24'],['Psychic skills, Effort and discipline techniques','pp. 29–43']],
+ Training:[['Skill ranks, repeated grants, and starting rank limits','pp. 7, 9'],['Outside-interest skill','p. 24'],['Base Effort is at least 1 for full and partial Psychics, before bonuses','pp. 17–18'],['Psychic skills and discipline techniques','pp. 29–43']],
  Equipment:[['Take a package and its listed cash, or roll 2d6 × 100 credits and buy gear','pp. 24–25'],['Readied/Stowed limits and item bundling','pp. 61, 70'],['Armor and shields','pp. 64–65'],['Weapon attributes, damage and Shock','pp. 66–68']],
  'Hit Points & Saves':[['This tool uses the final-touches formula: floor ordinary HP at 1 before adding Warrior and focus bonuses','pp. 21, 24'],['The Warrior class text groups the +2 with the die roll; a GM may prefer that reading for very low rolls','p. 18'],['Physical, Evasion, and Mental saves','pp. 24, 46']]
 };

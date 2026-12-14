@@ -206,8 +206,9 @@ function compute(s){
  if(psi&&Object.keys(psychic).length){
   const best=Math.max(mods.CON,mods.WIS), highest=Math.max(...Object.values(psychic));
   const refinement=psychic.Metapsionics>=1?1:0, training=focus['Psychic Training']?1:0;
-  effort=1+highest+best+refinement+training;
-  rule('Psionics','Maximum Effort','1 + '+highest+' highest skill '+sig(best)+' best WIS/CON '+sig(refinement)+' Refinement '+sig(training)+' Training = '+effort,'pp. 22, 31, 34');
+  const base=Math.max(1,1+highest+best);
+  effort=base+refinement+training;
+  rule('Psionics','Maximum Effort','max(1, 1 + '+highest+' highest skill '+sig(best)+' best WIS/CON) '+sig(refinement)+' Refinement '+sig(training)+' Training = '+effort,'pp. 17–18, 22, 31, 34');
  }else if(wild){effort=focus['Wild Psychic Talent']===2?2:1;rule('Psionics','Wild Effort',String(effort),'p. 23');}
  const g=gear(s); const {owned,start,spent}=g;
  if(start===null)warn('Equipment',s.equipmentMode==='pack'?'Choose an equipment package':'Roll or enter the starting-credit dice','pp. 24–25');
