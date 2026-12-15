@@ -30,3 +30,7 @@ for(const [input,output] of [['societies.html','societies.html'],['societies.css
  const text=read('societies/'+input).replaceAll("'./data.mjs'","'./societies-data.mjs'").replaceAll("'./engine.mjs'","'./societies-engine.mjs'").replaceAll("'./store.mjs'","'./societies-store.mjs'");
  fs.writeFileSync(path.join(hub,output),text);
 }
+
+for(const name of ['factions.html','factions.css','factions.mjs','faction-engine.mjs','faction-catalog.mjs','faction-store.mjs']){
+ fs.copyFileSync(path.join(root,'src','factions',name),path.join(hub,name));
+}

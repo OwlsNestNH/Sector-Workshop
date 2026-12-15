@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Faction Turn Tracker Beta · Sector Workshop</title><meta name="description" content="Run auditable faction turns for Stars Without Number Revised."><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="factions.css"><script type="module" src="factions.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to tracker</a><header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Navigation"><a href="index.html#tools">Tools</a><a href="changelog.html#factions">Change log</a><a href="resources.html">Resources</a></nav></div></header>
+<main id="main" class="wrap"><div class="intro"><div><p class="eyebrow">GM DESK · SWN REVISED</p><h1>Faction Turn Tracker</h1><p class="hero-copy">You pick the moves. The tracker handles the numbers and records what happened.</p></div><span class="badge">Beta 0.1</span></div>
+<div class="card toolbar" aria-label="Campaign controls"><label>Campaign <select id="campaign"></select></label><div class="buttons"><button id="new" type="button">New sector</button><button id="demo" type="button">Try demo</button><button id="backup" type="button">Export GM JSON</button><button id="importBtn" type="button">Import copy</button><input id="file" type="file" accept=".json,application/json" hidden><button id="undo" type="button">Undo last step</button></div></div>
+<p id="message" class="message" role="status" aria-live="polite"></p>
+<div class="desk-layout"><div class="stack">
+<details class="card panel" open><summary><span class="eyebrow">01</span> Turn desk</summary><div id="turn"></div></details>
+<details class="card panel" open><summary><span class="eyebrow">02</span> Factions and assets</summary><div id="roster"></div></details>
+<details class="card panel"><summary><span class="eyebrow">03</span> GM rulings</summary><div id="rulings"></div></details>
+<details class="card panel"><summary><span class="eyebrow">04</span> Turn audit</summary><div id="audit"></div></details>
+</div><aside class="stack" aria-label="Campaign overview">
+<div class="card panel overview"><p class="eyebrow">SECTOR STATUS</p><div id="overview"></div></div>
+<details class="card panel" open><summary>Player news</summary><p class="muted">Only your text below leaves the GM desk. Faction data, private notes, and hidden assets are never inserted into it.</p><label>Public briefing<textarea id="news" rows="6" maxlength="10000" placeholder="Draft the headline or rumor the crew hears."></textarea></label><button id="share" type="button">Download player briefing</button></details>
+<details class="card panel"><summary>Rules covered</summary><div id="coverage"></div></details>
+</aside></div></main>
+<dialog id="help"><h2 id="help-title"></h2><p class="eyebrow" id="help-page"></p><p id="help-copy"></p><form method="dialog"><button autofocus>Close</button></form></dialog>
+<footer class="wrap foot">Unofficial tool for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford. Campaigns save in this browser only. Keep a GM JSON backup.</footer></body></html>
