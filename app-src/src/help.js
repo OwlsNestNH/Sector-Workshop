@@ -119,6 +119,10 @@ const gear={
 };
 // Original quick-reference wording, keyed to printed Revised Edition pages.
 const pages=[
+ [274,274,'Heroic starting characters','Choose the Heroic array or assign six 4d6 keep-three results freely. If no roll is 18, one may become 18. Starting HP uses half the maximum for the class and Constitution, rounded up. Starting focus slots remain unchanged.'],
+ [275,275,'Heroic class benefits','Full Heroic classes gain combat or training benefits. Heroic Adventurers combine three partials or one ordinary full class and a different partial. Use one of your available Fray dice per round.'],
+ [276,277,'Heroic combat at the table','Use Heroic damage conversion for personal combat and healing, and ignore Shock. Fray normally affects lesser foes; psychic Fray also reaches worthy foes. A survivable injury at zero HP auto-stabilizes a Heroic PC.'],
+
  [3,5,'Character creation','Decide who your character is and what they want. The creation checklist takes you from attributes and background to class, gear, and final scores.'],
  [6,6,'Attributes','Use the standard array or roll 3d6 in order. After rolling, you may replace one score with 14. Checks use the modifier, not the raw score. A score of 14 gives +1.'],
  [7,8,'Skills','Rank 0 means trained. For an ordinary check, roll 2d6, add skill rank and the GM’s chosen attribute modifier. If the GM allows an untrained check, use −1.'],

@@ -392,3 +392,78 @@ test('two identical Growth rolls identify the originating roll on each allocatio
  assert.ok(rows.slice(0,2).every(q=>q.label.startsWith('Roll 1:')));
  assert.ok(rows.slice(2).every(q=>q.label.startsWith('Roll 2:')));
 });
+
+test('Heroic creation opt-in starts a separate draft and leaves the Core default unchanged',()=>{
+ const c=E.initial(),s=E.initial(undefined,undefined,{heroic:true});
+ assert.notEqual(s.id,c.id);
+ assert.deepEqual(c.base,[14,12,11,10,9,7]);
+ assert.deepEqual(s.base,[18,14,13,12,10,9]);
+ assert.equal(s.rulesMode,'heroic');
+ assert.match(s.audit[0].source,/274/);
+ assert.equal(E.compute(c).fray.length,0);
+ assert.equal(E.compute(s).hp,null);
+ assert.throws(()=>E.apply(c,{type:'CLASS',value:'Expert + Partial Warrior'}));
+});
+test('Heroic 4d6 tracks all 24 physical faces, discarded dice, assigned results and conditional 18',()=>{
+ let s=E.initial(undefined,undefined,{heroic:true});
+ s=E.apply(s,{type:'ATTRIBUTE_MODE',value:'rolled'});
+ const ds=[6,5,4,1,2,3,4,5,6,6,5,4,2,2,2,2,4,4,4,1,3,4,5,1];
+ s=E.apply(s,{type:'ATTR_DICE',dice:ds,method:'manual'});
+ assert.deepEqual(s.base,[15,12,17,6,12,12]);
+ const die=s.audit.at(-1).dice;
+ assert.deepEqual([die.faces,die.groups[0].drop,die.groups[0].total],[ds,1,15]);
+ s=E.apply(s,{type:'ASSIGN_HERO_ROLL',index:0,value:2});
+ assert.deepEqual(s.base,[17,12,15,6,12,12]);
+ s=E.apply(s,{type:'BOOST',value:'STR'});
+ s=E.apply(s,{type:'ASSIGN_HERO_ROLL',index:3,value:2});
+ assert.equal(E.compute(s).attrs[3],18);
+ const imp=E.importState({character:JSON.parse(JSON.stringify(s))});
+ assert.deepEqual(E.compute(imp).attrs,E.compute(s).attrs);
+ assert.equal(imp.rulesMode,'heroic');
+ assert.throws(()=>E.importState({...s,base:[9,12,15,18,12,12]}),/recorded rolls/);
+ s=E.apply(s,{type:'ATTR_TOTALS',totals:[18,10,9,8,7,6]});
+ assert.throws(()=>E.apply(s,{type:'BOOST',value:'CHA'}),/no rolled total/);
+ assert.deepEqual(s.audit.at(-1).entered.scores.map(x=>x.total),[18,10,9,8,7,6]);
+});
+test('Heroic Warrior and ordinary full Warrior in a Heroic Adventurer get different abilities',()=>{
+ let s=E.initial(undefined,undefined,{heroic:true});
+ s=E.apply(s,{type:'CLASS',value:'Warrior'});
+ let m=E.compute(s);
+ assert.equal(m.hp,4);
+ assert.equal(m.bab,1);
+ assert.equal(m.slots.length,2);
+ assert.deepEqual(m.fray,[{role:'Warrior',sides:8,worthy:false}]);
+ assert.match(m.classNotes.join(),/lesser foes automatically/);
+ assert.throws(()=>E.apply(s,{type:'HP',dice:[5]}),/calculated/);
+ s=E.apply(s,{type:'ASSIGN',index:2,value:18});
+ assert.equal(E.compute(s).hp,5);
+ s=E.apply(s,{type:'CLASS',value:'Warrior + Partial Expert'});
+ m=E.compute(s);
+ assert.equal(m.hp,5);assert.equal(m.slots.length,3);assert.equal(m.fray.length,2);
+ assert.doesNotMatch(m.classNotes.join(),/automatically/);
+});
+test('Heroic Expert, full Psychic and all Heroic Adventurer combinations work at level one',()=>{
+ const s=E.initial(undefined,undefined,{heroic:true});
+ assert.equal(E.classesFor(s).length,10);
+ for(const c of E.classesFor(s)){const x=E.apply(s,{type:'CLASS',value:c});assert.doesNotThrow(()=>E.validateState(x));}
+ const expert=E.compute(E.apply(s,{type:'CLASS',value:'Expert'}));
+ assert.equal(expert.hp,3);
+ assert.match(expert.classNotes.join(),/natural 12/);
+ let psi=E.apply(s,{type:'CLASS',value:'Psychic'});
+ for(const [index,value] of ['Telekinesis','Telekinesis','Biopsionics','Biopsionics'].entries())psi=E.apply(psi,{type:'PICK',key:'psi'+index,value});
+ const m=E.compute(psi);assert.equal(m.psychic.Telekinesis,1);assert.equal(m.psychic.Biopsionics,1);assert.equal(m.effort,3);
+ assert.equal(m.pending.filter(x=>x.key.startsWith('tech-')).length,2);
+ assert.throws(()=>E.apply(psi,{type:'PICK',key:'psi2',value:'Telekinesis'}),/choice is not available/);
+ const mix=E.compute(E.apply(s,{type:'CLASS',value:'Expert / Psychic / Warrior'}));
+ assert.equal(mix.fray.length,3);assert.equal(mix.slots.length,3);assert.equal(mix.pending.filter(x=>/^psi\d/.test(x.key)).length,1);
+ const ordinary=E.compute(E.apply(s,{type:'CLASS',value:'Psychic + Partial Warrior'}));
+ assert.equal(ordinary.pending.filter(x=>/^psi\d/.test(x.key)).length,2);
+});
+test('Heroic combat leaves the gear damage expression but turns off Shock',()=>{
+ let s=E.initial(undefined,undefined,{heroic:true});
+ s=E.apply(s,{type:'CLASS',value:'Warrior'});s=E.apply(s,{type:'FOCUS',index:0,value:'Unarmed Combatant'});
+ const r=E.compute(s);
+ assert.equal(r.weapons[0].shock,0);
+ assert.match(r.trace.find(x=>x.label==='Heroic combat').value,/Shock is off/);
+ assert.doesNotThrow(()=>E.importState(E.initial()));
+});

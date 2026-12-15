@@ -34,6 +34,11 @@
     <div id="views">
       <section id="view-build" role="tabpanel" aria-labelledby="tab-build">
        <div class="builder-tools"><div class="methods" role="group" aria-label="Dice mode"><button data-dice="digital" aria-pressed="true">Digital dice</button><button data-dice="manual" aria-pressed="false">Physical dice</button></div><div class="actions"><button id="all-open" class="secondary">Open All</button><button id="all-close" class="secondary">Close All</button></div></div>
+       <details class="desk gm-options" id="gm-options">
+        <summary><strong>GM Options</strong> <span id="gm-rules-mode"></span></summary>
+        <label class="gm-checkbox"><input id="heroic-mode" type="checkbox"> Heroic Characters (Deluxe)</label>
+        <p class="small">Changing the option starts a separate draft and keeps this one. It changes character creation, not ship rules. Other Deluxe modules are not enabled. <button class="cite cite-button" type="button" data-action="page-rule" data-page="pp. 274–275">pp. 274–275</button></p>
+       </details>
        <div id="sections"></div>
        <div class="build-end"><button type="button" class="primary" data-action="view-sheet">Character Sheet</button></div>
       </section>

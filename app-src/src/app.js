@@ -167,6 +167,10 @@ function showPageNote(trigger){
 }
 function showRules(name,trigger){
  const references=[...(referenceNotes[name]??[])];
+ if(E.isHero(s)){
+  const bySection={Attributes:[['Heroic array, rolled assignment and optional 18','p. 274']],Class:[['Heroic class choices and Fray dice','pp. 275–276']],Foci:[['Starting slots and later focus advancement','p. 274']],'Hit Points & Saves':[['Heroic HP uses half the maximum, rounded up','p. 274']]};
+  if(bySection[name])references.unshift(...bySection[name]);
+ }
  if(name==='Background'&&Object.prototype.hasOwnProperty.call(D.backgrounds,s.background)) references.unshift([s.background+' background table','p. '+D.backgrounds[s.background].page]);
  if(name==='Foci') for(const f of [...new Set(s.foci)]) if(Object.prototype.hasOwnProperty.call(D.foci,f))references.push([f,'p. '+D.foci[f][2]]);
  if(name==='Training') for(const d of Object.keys(m.psychic))references.push([d+' discipline','p. '+D.psionics[d].page]);
@@ -242,18 +246,21 @@ function sectionIdentity(){
  return section('Identity',v.name||'Name and goal','<div class="form-grid">'+inp('name','Character name','e.g., Mira Vale')+inp('homeworld','Homeworld','World or habitat')+inp('languages','Languages')+inp('goal','Personal goal','What gets them offworld?')+'<label class="span">Notes<textarea data-field="identity:notes" maxlength="4000" placeholder="Appearance, background details, or GM rulings">'+h(v.notes)+'</textarea></label></div>');
 }
 function sectionAttributes(){
- const hasRoll=Boolean(s.attrDice||s.attrTotals);
+ const hasRoll=Boolean(s.attrDice||s.attrTotals),hero=E.isHero(s),sides=hero?18:14,source=hero?'p. 274':'p. 6';
+ const rolls=hero?E.assignedTotals(s):null;
  const scores=D.attrs.map((a,i)=>'<div class="attr"><button type="button" class="attr-head" data-action="attribute-info" data-attr="'+a+'" aria-label="'+labels[a]+' skill pairings" title="'+labels[a]+' skill pairings"><span>'+a+'</span><span class="stat-info" aria-hidden="true">i</span></button>'+
-  (s.abilityMode==='array'?sel('attr:'+i,s.base[i],D.array,null,'aria-label="'+labels[a]+'"'):'<span class="big">'+(hasRoll?m.attrs[i]:'—')+'</span>')+
-  '<small>'+(s.abilityMode==='rolled'&&!hasRoll?'—':E.sig(m.mods[a]))+(m.attrs[i]!==s.base[i]?' final':'')+'</small></div>').join('');
- const detail=s.abilityMode==='array'?help('Choose a score to swap it with the attribute holding that number. Modifiers reflect any Growth bonuses.','p. 6'):help('Roll STR, DEX, CON, INT, WIS, and CHA in order. After rolling, you may replace one score with 14 before applying Growth.','pp. 4, 6');
+  (s.abilityMode==='array'?sel('attr:'+i,s.base[i],E.arrayFor(s),null,'aria-label="'+labels[a]+'"'):rolls?sel('hero-attr:'+i,s.attrOrder[i],rolls.map((v,k)=>[k,'Roll '+(k+1)+': '+v]),null,'aria-label="'+labels[a]+' assigned roll"'):'<span class="big">'+(hasRoll?m.attrs[i]:'—')+'</span>')+
+  '<small>'+(s.abilityMode==='rolled'&&!hasRoll?'—':E.sig(m.mods[a]))+(m.attrs[i]!==s.base[i]?' · final '+m.attrs[i]:'')+'</small></div>').join('');
+ const detail=s.abilityMode==='array'?help('Choose a score to swap it with the attribute holding that number. Modifiers reflect any Growth bonuses.',source):
+  hero?help('Roll six groups of 4d6, keep the highest three in each, then assign any roll to any attribute. If none is 18, you may replace one score with 18 before Growth.',source):help('Roll STR, DEX, CON, INT, WIS, and CHA in order. After rolling, you may replace one score with 14 before applying Growth.','pp. 4, 6');
  const physical=memory.dice==='manual';
  const controls=s.abilityMode==='rolled'?'<div class="control-row">'+
   button(physical?'Enter die faces':hasRoll?'Roll attributes again':'Roll attributes','attr-dice',{primary:!hasRoll})+
   (physical?button('Enter six totals','attr-totals'):'')+
-  (hasRoll?selectLabel('Optional replacement','boost',s.boost,D.attrs.map(k=>[k,labels[k]+' '+s.base[D.attrs.indexOf(k)]+' → 14']),'Keep all original scores'):'')+'</div>':'';
- const grow=s.abilityMode==='array'&&m.attrs.some((v,i)=>v!==s.base[i])?'<div class="ruleline">After Growth: '+D.attrs.map((k,i)=>k+' '+m.attrs[i]).join(' · ')+'</div>':'';
- return section('Attributes',s.abilityMode==='array'?'Standard array':s.attrTotals?'Physical dice · totals entered':s.attrDice?'3d6 · rolled':'Roll pending',selectLabel('Attribute method','ability',s.abilityMode,[['array',pretty.array],['rolled',pretty.rolled]],null)+detail+'<div class="attrs">'+scores+'</div>'+controls+grow);
+  (hasRoll&&(!hero||!s.base.includes(18))?selectLabel('Optional replacement','boost',s.boost,D.attrs.map(k=>[k,labels[k]+' '+s.base[D.attrs.indexOf(k)]+' → '+sides]),'Keep all original scores'):'')+'</div>':'';
+ const grow=m.attrs.some((v,i)=>v!==s.base[i])?'<div class="ruleline">Final scores: '+D.attrs.map((k,i)=>k+' '+m.attrs[i]).join(' · ')+'</div>':'';
+ return section('Attributes',s.abilityMode==='array'?(hero?'Heroic array':'Standard array'):s.attrTotals?'Physical dice · totals entered':s.attrDice?(hero?'4d6 · keep three':'3d6 · rolled'):'Roll pending',
+ selectLabel('Attribute method','ability',s.abilityMode,[['array',hero?'Assign Heroic array':pretty.array],['rolled',hero?'Roll 4d6, keep three, then assign':pretty.rolled]],null)+detail+'<div class="attrs">'+scores+'</div>'+controls+grow);
 }
 function renderLearning(grid){
  const free=grid.freeSkill;
@@ -317,11 +324,15 @@ function sectionBackground(){
  }else if(s.background==='Custom')text+=help('Choose three skills that fit your background, with GM approval. Put the background name in your notes.','p. 9');
  return section('Background',s.background||'Past and training',text+choices('Background'));
 }
+function showFray(){
+ return m.fray.length?'<p class="ruleline"><strong>Fray:</strong> '+m.fray.map(f=>h(f.role+' 1d'+f.sides+(f.worthy?' (any foe)':' (lesser foes)'))).join(' · ')+' '+cited('pp. 275–276')+'</p>':'';
+}
 function sectionClass(){
- const cl=D.classes.map(k=>[k,k.includes(' / ')?'Adventurer · '+k:k]);
- return section('Class',s.className||'Choose class','<div class="control-row">'+selectLabel('Class','class',s.className,cl)+button('Roll class','class-roll')+'</div>'+
-  help('Adventurers combine two partial classes. The random-class button uses a uniform d6 over the six listed choices; that is a tool option, not a printed table.','pp. 16–18')+
-  (m.classNotes.length?'<ul class="todo-list">'+m.classNotes.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':''));
+ const hero=E.isHero(s),cl=E.classesFor(s).map(k=>[k,E.classLabel({...s,className:k})]);
+ return section('Class',s.className?E.classLabel(s):'Choose class','<div class="control-row">'+selectLabel('Class','class',s.className,cl)+button('Roll class','class-roll')+'</div>'+
+  (hero?help('A Heroic Adventurer takes three partial classes or one full normal class plus a different partial class. This release supports the nonmagical core classes. The random class button is a tool option.','p. 275'):
+  help('Adventurers combine two partial classes. The random-class button uses a uniform d6 over the six listed choices; that is a tool option, not a printed table.','pp. 16–18'))+
+  showFray()+(m.classNotes.length?'<ul class="todo-list">'+m.classNotes.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':''));
 }
 function sectionFoci(){
  const f=m.slots.map((label,i)=>selectLabel(label,'focus:'+i,s.foci[i],fociNames(label))+
@@ -329,6 +340,7 @@ function sectionFoci(){
  const tags=Object.entries(m.focus).map(([n,v])=>n+' '+v);
  return section('Foci',tags.join(' · ')||m.slots.length+' focus slot'+(m.slots.length===1?'':'s'),
   help('One general focus plus class bonus slots where applicable. A qualifying second pick can raise the same focus to rank 2. The GM decides uncertain combat classifications.','pp. 19–23')+
+  (E.isHero(s)?help('Starting focus slots stay the same. A Heroic character gains a new focus at each even-numbered level. This builder creates level-one characters only.','p. 274'):'')+
   '<div class="choices">'+f+'</div>'+choices('Foci')+
   (m.focus['Unique Gift']?'<label>GM-approved effect<textarea data-field="gift" maxlength="650">'+h(s.picks.gift??'')+'</textarea></label>':'')+focusChips());
 }
@@ -363,6 +375,13 @@ function sectionGear(){
   '<p class="small">Readied '+m.enc.Ready+'/'+m.enc.readyLimit+' · Stowed '+m.enc.Stowed+'/'+m.enc.stowLimit+'. Stowed small gear uses bundles where noted. '+cited('pp. 61, 70')+'</p>');
 }
 function sectionHP(){
+ if(E.isHero(s)){
+  const calc=m.trace.find(x=>x.label==='Maximum HP');
+  return section('Hit Points & Saves',m.hp===null?'Choose a Heroic class':m.hp+' HP · '+m.saves.Physical+'/'+m.saves.Evasion+'/'+m.saves.Mental,
+   help('Heroic starting HP is calculated, not rolled. The Die Hard focus bonus is added after the class and CON calculation.','p. 274')+
+   (calc?'<p class="ruleline">'+h(calc.value)+'</p>':'')+
+   '<p>Physical <strong>'+m.saves.Physical+'</strong> · Evasion <strong>'+m.saves.Evasion+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
+ }
  return section('Hit Points & Saves',m.hp===null?'HP roll pending':m.hp+' HP · '+m.saves.Physical+'/'+m.saves.Evasion+'/'+m.saves.Mental,
  help('Starting HP uses 1d6 and your Constitution modifier, with the minimum applied before class and focus bonuses. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
  actions(button(m.hp===null?'Roll hit points':'Roll hit points again','hp',{primary:m.hp===null}))+
@@ -398,7 +417,8 @@ function statValues(){
 }
 function showStatHelp(key,trigger){
  if(!Object.prototype.hasOwnProperty.call(statHelp,key))return;
- const [,title,calcLabels,pages,meaning,pending]=statHelp[key],value=statValues()[key];
+ let [,title,calcLabels,pages,meaning,pending]=statHelp[key];const value=statValues()[key];
+ if(key==='hp'&&E.isHero(s)){pages='pp. 274, 277';meaning='Heroic starting HP is calculated from the maximum class roll and Constitution. A survivable injury at zero HP normally auto-stabilizes a Heroic PC.';pending='Choose a Heroic class to calculate HP.'}
  const calculation=m.trace.find(entry=>calcLabels.includes(entry.label));
  const items=['<li>'+h(meaning)+'</li>'];
  if(value===null)items.push('<li><strong>Current value:</strong> Not set. '+h(pending)+'</li>');
@@ -413,7 +433,7 @@ function summaryStats(){
   return '<button type="button" class="stat" data-action="stat-help" data-stat="'+key+'" aria-haspopup="dialog" title="'+h('Explain '+title)+'" aria-label="'+h(label+': '+(value??'not set')+'. Open explanation')+'"><strong>'+h(value??'—')+'</strong><small>'+h(label)+'</small></button>';
  }).join('')+'</div>';
 }
-const classLabel=k=>!k?'No class yet':k.includes(' / ')?'Adventurer · '+k:k;
+const classLabel=()=>E.classLabel(s);
 function sidebar(){
  const checks=m.checks.filter(x=>x.kind==='required'), extra=m.checks.filter(x=>x.kind!=='required');
  return '<div class="card"><p class="kicker">LIVE CHARACTER</p><h2 class="card-title">'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">Level 1 · '+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p>'+summaryStats()+
@@ -424,6 +444,7 @@ function sidebar(){
  (invalidDrafts?'<p class="small warning">One or more stored drafts could not be opened. The original saved data was left in place.</p>':'')+'</div>';
 }
 const summarize=v=>v===undefined?'—':Array.isArray(v)||typeof v==='object'&&v!==null?JSON.stringify(v):String(v||v===0?v:'—');
+const diceNotation=d=>d.groups?'6 × '+d.groups[0].faces.length+'d'+d.sides:d.count+'d'+d.sides;
 function time(at){
  try{return new Date(at).toLocaleString();}catch{return at||'';}
 }
@@ -435,8 +456,8 @@ function audit(){
  (m.checks.length?'<h3>Open checks</h3><ul class="todo-list">'+m.checks.map(c=>'<li>'+h(c.msg)+' '+cited(c.page)+'</li>').join('')+'</ul>':'<p class="good">No pending character-creation checks.</p>')+
  '<details class="audit-record" open><summary>Current decisions and formulas</summary>'+tr+'</details>'+
  '<h3 style="margin-top:1rem">Change history · '+events.length+' entries</h3><div class="audit-list">'+events.map(({e,i})=>'<details class="audit-record"><summary>#'+i+' '+h(e.action)+'<small>'+h(time(e.at))+' '+cited(e.source||'')+'</small></summary>'+
- (e.dice?'<p><strong>'+h(e.dice.input)+'</strong> · '+e.dice.count+'d'+e.dice.sides+' · '+h(e.dice.faces.join(', '))+(e.dice.groups?'':' = '+e.dice.total)+(e.dice.result!==undefined?' · '+h(e.dice.result):'')+'</p>'+
-  (e.dice.groups?'<ul class="todo-list">'+e.dice.groups.map(g=>'<li>'+h(g.attribute)+': '+h(g.faces.join(' + '))+' = '+g.total+'</li>').join('')+'</ul>':''):'')+
+ (e.dice?'<p><strong>'+h(e.dice.input)+'</strong> · '+diceNotation(e.dice)+' · '+h(e.dice.faces.join(', '))+(e.dice.groups?'':' = '+e.dice.total)+(e.dice.result!==undefined?' · '+h(e.dice.result):'')+'</p>'+
+  (e.dice.groups?'<ul class="todo-list">'+e.dice.groups.map(g=>'<li>'+h(g.drop!=null?'Roll '+(e.dice.groups.indexOf(g)+1):g.attribute)+': '+h(g.faces.join(' + '))+(g.drop!=null?' − '+g.drop+' dropped':'')+' = '+g.total+'</li>').join('')+'</ul>':''):'')+
  (e.entered?'<p><strong>'+h(e.entered.method)+'</strong></p><ul class="todo-list">'+e.entered.scores.map(g=>'<li>'+h(g.attribute)+': '+h(g.total)+'</li>').join('')+'</ul>':'')+
  e.changes.map(c=>'<p><strong>'+h(c.field)+'</strong><br>'+h(summarize(c.before))+' → '+h(summarize(c.after))+'</p>').join('')+
  (e.derived?'<p class="small">After this step: HP '+h(e.derived.hp??'—')+' · AC '+h(e.derived.ac)+' · BAB '+h(E.sig(e.derived.bab))+' · Effort '+h(e.derived.effort??'—')+' · '+h(e.derived.required)+' open checks</p>':'')+'</details>').join('')+'</div></div>';
@@ -446,19 +467,22 @@ function weaponRows(){
  m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.name,'topic-name')+(w.page?' <span class="item-ref">'+cited('p. '+w.page,'gear',w.name)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function sheet(){
- return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+'</p>'+
+ return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+(E.isHero(s)?' + Deluxe Heroic Characters, pp. 274–279':'')+'</p>'+
     actions(button('Print / Save PDF','print',{primary:true})+button('Export JSON','export')+button('Import JSON','import'))+
     (m.checks.some(c=>c.kind==='required')?'<p class="warning">Draft: some required choices are still open.</p>':'')+
     '<p class="sheet-info"><span><strong>Homeworld:</strong> '+h(s.identity.homeworld||'—')+'</span><span><strong>Languages:</strong> '+h(s.identity.languages||'—')+'</span></p><p><strong>Goal:</strong> '+h(s.identity.goal||'—')+'</p>'+summaryStats()+
     '<div class="chips sheet-attributes" aria-label="Attributes and skill pairings">'+D.attrs.map((k,i)=>
     '<button type="button" class="chip attr-chip" data-action="attribute-info" data-attr="'+k+'" aria-label="'+labels[k]+' '+m.attrs[i]+', '+E.sig(m.mods[k])+' modifier; skill pairings" title="'+labels[k]+' skill pairings">'+k+' '+m.attrs[i]+' ('+E.sig(m.mods[k])+')</button>').join('')+'</div></div>'+
     '<div class="desk"><h2>Skills & Foci</h2>'+skillChips(m.skills)+focusChips()+psiChips()+
-    m.classNotes.map(n=>'<p class="small">'+h(n)+'</p>').join('')+(m.focus['Unique Gift']?'<p><strong>Unique Gift:</strong> '+h(s.picks.gift)+'</p>':'')+'</div>'+
-    '<div class="desk"><h2>Combat & Equipment</h2>'+weaponRows()+equipmentRows(true)+'</div>'+
+    showFray()+m.classNotes.map(n=>'<p class="small">'+h(n)+'</p>').join('')+(m.focus['Unique Gift']?'<p><strong>Unique Gift:</strong> '+h(s.picks.gift)+'</p>':'')+'</div>'+
+    '<div class="desk"><h2>Combat & Equipment</h2>'+(E.isHero(s)?help('Heroic damage and healing use the conversion on p. 276. Ignore Shock; a survivable injury at zero HP normally auto-stabilizes. Vehicle and ship damage is handled separately.','pp. 276–277'):'')+weaponRows()+equipmentRows(true)+'</div>'+
     (s.identity.notes?'<div class="desk"><h2>Notes</h2><p class="sheet-note">'+h(s.identity.notes)+'</p></div>':'');
 }
 function render(full=true){
  m=E.compute(s);
+ $('#heroic-mode').checked=E.isHero(s);
+ $('#gm-rules-mode').textContent=E.isHero(s)?'· Heroic':'· Core';
+ $('#rules-reference').textContent='Rules reference: '+D.source.label+(E.isHero(s)?' + Deluxe Heroic Characters, pp. 274–279':'');
  if(full)$('#sections').innerHTML=[sectionIdentity(),sectionAttributes(),sectionBackground(),sectionClass(),sectionFoci(),sectionTraining(),sectionGear(),sectionHP()].join('');
  renderDraftPicker();
  $('#audit-count').textContent=s.audit.length;
@@ -470,7 +494,7 @@ function render(full=true){
 function openManual(title,groups,act,after){
  manual={title,groups,act,after};
  $('#dice-title').textContent=title;
- $('#dice-tip').textContent=act.type==='ATTR_TOTALS'?'Enter each 3d6 total (3–18) in order. Audit will record the totals, not individual dice.':'Enter the actual die faces, not totals.';
+ $('#dice-tip').textContent=act.type==='ATTR_TOTALS'?(E.isHero(s)?'Enter each 4d6 group total after dropping the lowest die (3–18). Assign the totals after entry.':'Enter each 3d6 total (3–18) in order. Audit will record the totals, not individual dice.'):'Enter the actual die faces, not totals.';
  $('#dice-form button[type=submit]').textContent=act.type==='ATTR_TOTALS'?'Record totals':'Record roll';
  let i=0;
  $('#dice-fields').innerHTML=groups.map(({count,sides,label})=>'<fieldset class="dice-group"><legend>'+h(label)+'</legend><div class="dice-grid">'+
@@ -493,7 +517,7 @@ function auditFile(){
   '\n## Current checks',...m.checks.map(x=>'- '+x.msg+' ('+x.page+')'),
   '\n## Current calculations',...m.trace.map(t=>'- '+t.section+' / '+t.label+': '+t.value+' ('+t.page+')'),
   '\n## History',...s.audit.flatMap((e,i)=>['\n### '+(i+1)+'. '+e.action,'Time (UTC): '+e.at+(e.source?' · '+e.source:''),
-   ...(e.dice?['Dice: '+e.dice.input+'; '+e.dice.count+'d'+e.dice.sides+'; '+e.dice.faces.join(', ')+(e.dice.groups?'':' = '+e.dice.total)+(e.dice.result!==undefined?' · '+e.dice.result:''),...((e.dice.groups??[]).map(g=>'- '+g.attribute+': '+g.faces.join(' + ')+' = '+g.total))]:[]),
+   ...(e.dice?['Dice: '+e.dice.input+'; '+diceNotation(e.dice)+'; '+e.dice.faces.join(', ')+(e.dice.groups?'':' = '+e.dice.total)+(e.dice.result!==undefined?' · '+e.dice.result:''),...((e.dice.groups??[]).map(g=>'- '+(g.drop!=null?'Roll '+(e.dice.groups.indexOf(g)+1):g.attribute)+': '+g.faces.join(' + ')+(g.drop!=null?' − '+g.drop+' dropped':'')+' = '+g.total))]:[]),
    ...(e.entered?[e.entered.method,...e.entered.scores.map(x=>'- '+x.attribute+': '+x.total)]:[]),
    ...e.changes.map(c=>'- '+c.field+': '+summarize(c.before)+' → '+summarize(c.after)),
    ...(e.derived?['After this event: '+JSON.stringify(e.derived)]:[])]),''].join('\n');
@@ -519,6 +543,11 @@ document.addEventListener('toggle',ev=>{
 document.addEventListener('change',ev=>{
  const n=ev.target, field=n.dataset.field,v=n.value;
  if(n.id==='draft-select'){sampleDraft(v);return;}
+ if(n.id==='heroic-mode'){
+  const hero=n.checked;if(hero===E.isHero(s))return;
+  openDraft(E.initial(undefined,undefined,{heroic:hero}));$('#gm-options').open=true;
+  status((hero?'New Heroic':'New Core')+' draft started. Your previous draft was kept.');return;
+ }
  if(n.id==='gear-filter'){gearCategory=v;$('#gear-item').innerHTML=opts(shopOptions(),'');$('#catalog-details').disabled=true;return;}
  if(n.id==='gear-item'){$('#catalog-details').disabled=!v;return;}
  if(n.dataset.learning){
@@ -532,6 +561,7 @@ document.addEventListener('change',ev=>{
  if(!field)return;
  let action=null, redraw=true;
  if(field.startsWith('identity:')){action={type:'IDENTITY',key:field.split(':')[1],value:v};redraw=false;}
+ else if(field.startsWith('hero-attr:'))action={type:'ASSIGN_HERO_ROLL',index:+field.split(':')[1],value:+v};
  else if(field.startsWith('attr:'))action={type:'ASSIGN',index:+field.split(':')[1],value:+v};
  else if(field.startsWith('focus:'))action={type:'FOCUS',index:+field.split(':')[1],value:v};
  else if(field.startsWith('equip:'))action={type:'EQUIP',kind:field.split(':')[1],value:v};
@@ -569,9 +599,9 @@ document.addEventListener('click',ev=>{
  case 'view-sheet':showView('sheet');$('#tab-sheet').focus();break;
  case 'clear-learning':record({type:'CLEAR_LEGACY_LEARNING',index:idx});break;
  case 'attr-totals':
-  openManual('Enter physical attribute totals',D.attrs.map(k=>({count:1,sides:18,label:labels[k]})),{type:'ATTR_TOTALS'},()=> 'Recorded the six physical dice totals in Audit.');break;
+  openManual('Enter physical attribute totals',D.attrs.map(k=>({count:1,sides:18,label:E.isHero(s)?'Roll '+(D.attrs.indexOf(k)+1):labels[k]})),{type:'ATTR_TOTALS'},()=> 'Recorded the six physical dice totals in Audit.');break;
  case 'attr-dice':
-  runRoll('Starting attributes',D.attrs.map(k=>({count:3,sides:6,label:labels[k]})),{type:'ATTR_DICE'},()=> 'Recorded all six groups. The original dice are in Audit.');break;
+  runRoll('Starting attributes',D.attrs.map(k=>({count:E.scoreGroup(s),sides:6,label:E.isHero(s)?'Roll '+(D.attrs.indexOf(k)+1):labels[k]})),{type:'ATTR_DICE'},()=> 'Recorded all six groups. The original dice are in Audit.');break;
  case 'bg-dice':
   runRoll('Background',[{count:1,sides:20,label:'Background d20'}],{type:'BACKGROUND'},d=>'Rolled '+d[0]+': '+s.background+'.');break;
  case 'bg-roll':{
@@ -579,7 +609,7 @@ document.addEventListener('click',ev=>{
   runRoll('Background '+label,[{count:1,sides:table==='growth'?6:8,label}],{type:'BG_ROLL',index:idx,table},d=>label+' roll '+(idx+1)+': '+d[0]+'.');break;
  }
  case 'class-roll':
-  runRoll('Random class',[{count:1,sides:6,label:'Class d6'}],{type:'CLASS_ROLL'},()=>classLabel(s.className)+'.');break;
+  runRoll('Random class',[{count:1,sides:E.classesFor(s).length,label:'Class d'+E.classesFor(s).length}],{type:'CLASS_ROLL'},()=>classLabel(s.className)+'.');break;
  case 'hp':
   runRoll('Starting hit points',[{count:1,sides:6,label:'Hit points d6'}],{type:'HP'},d=>'Rolled '+d[0]+'. Maximum HP is '+m.hp+'.');break;
  case 'credits':
@@ -591,7 +621,7 @@ document.addEventListener('click',ev=>{
  case 'remove':record({type:'REMOVE',id:b.dataset.id});break;
  case 'view-audit':showView('audit');$('#tab-audit').focus();break;
  case 'export':
-  download(fileName()+'.json',JSON.stringify({game:'Stars Without Number Revised',format:'swn-character-v1',source: D.source,character:s,calculations:m.trace,validation:m.checks},null,2),'application/json');status('Exported character JSON with its audit trail.');break;
+  download(fileName()+'.json',JSON.stringify({game:'Stars Without Number Revised',format:'swn-character-v1',source: D.source,...(E.isHero(s)?{optionalRules:'Heroic Characters, Deluxe, pp. 274–279'}:{}),character:s,calculations:m.trace,validation:m.checks},null,2),'application/json');status('Exported character JSON with its audit trail.');break;
  case 'audit-export': download(fileName()+'-Audit.md',auditFile(),'text/markdown');status('Exported the readable audit.');break;
  case 'import':$('#import-file').click();break;
  case 'print':showView('sheet');window.print();break;
