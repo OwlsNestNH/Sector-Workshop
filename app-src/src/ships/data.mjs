@@ -846,6 +846,8 @@ export const catalog = {
   },
   {
    "id": "foxer-drones",
+   "ammo": 0,
+   "traits": "Ammo 5",
    "name": "Foxer Drones",
    "kind": "Defense",
    "page": 101,
@@ -1313,7 +1315,8 @@ export const catalog = {
      "id": "survey-sensor-array",
      "qty": 1
     }
-   ]
+   ],
+   "note": "The listed fittings and weapon give 6 free Power and a build cost of Cr 3,595,000 at the construction-table prices. The example prints 1 free Power and Cr 3,523,000. No parts were changed."
   },
   {
    "id": "corvette",
@@ -1365,7 +1368,8 @@ export const catalog = {
      "id": "fuel-bunkers",
      "qty": 1
     }
-   ]
+   ],
+   "note": "The listed parts cost Cr 6,045,000 at the construction-table prices; the example prints Cr 5,973,000. Power and Mass agree. No parts were changed."
   },
   {
    "id": "heavy-frigate",
@@ -1418,7 +1422,8 @@ export const catalog = {
      "id": "boarding-tubes",
      "qty": 1
     }
-   ]
+   ],
+   "note": "The listed fittings leave 1 free Power. The example prints 0. The builder separates the 16 torpedoes (Cr 40,000) from the construction subtotal."
   },
   {
    "id": "bulk-freighter",
@@ -1454,7 +1459,9 @@ export const catalog = {
      "qty": 17,
      "ammo": 0
     }
-   ]
+   ],
+   "note": "The hull table lists base Power 15; the example lists 10. Applying the listed parts to the hull table leaves 7 free, not the printed 2. Cargo still matches at 3,400 tons.",
+   "powerBase": 10
   },
   {
    "id": "fleet-cruiser",
@@ -1509,14 +1516,10 @@ export const catalog = {
     {
      "id": "advanced-nav-computer",
      "qty": 1
-    },
-    {
-     "id": "cargo-space",
-     "qty": 3,
-     "ammo": 0
     }
    ],
-   "note": "The printed 60 tons uses a different conversion from the cruiser cargo rule (200 tons per Mass). This reconstruction uses three cargo Mass; the printed 60 tons is retained for comparison.",
+   "revision": 2,
+   "note": "Template correction: removed the assumed 3 Mass of cargo (600 tons). The book prints 60 tons; a full cruiser cargo unit holds 200 tons (p. 96). The unassigned Mass is available for your ruling rather than converted automatically.",
    "cargo": 60
   },
   {
@@ -1589,14 +1592,10 @@ export const catalog = {
      "id": "fuel-bunkers",
      "qty": 2,
      "ammo": 0
-    },
-    {
-     "id": "cargo-space",
-     "qty": 1,
-     "ammo": 0
     }
    ],
-   "note": "The book lists a shuttle in its bay, but does not fully itemize matching quantities. Its 200 tons of cargo are compared against the 2,000 tons per Mass capital rule. Carried craft are not included in engine totals.",
+   "revision": 2,
+   "note": "Template correction: removed the assumed 1 Mass of cargo (2,000 tons); the book reports 200 tons (p. 106). The listed equipment still exceeds Power and Mass, even before cargo. Two extra fuel loads remain a builder assumption because the example does not specify a quantity. The carried shuttle is not included in the price.",
    "cargo": 200
   },
   {
@@ -1666,15 +1665,13 @@ export const catalog = {
      "id": "ship-bay-frigate",
      "qty": 5,
      "ammo": 0
-    },
-    {
-     "id": "cargo-space",
-     "qty": 1,
-     "ammo": 0
     }
    ],
-   "note": "The printed wing is 20 fighters and five corvettes. The builder counts bays but does not price the wing. Printed crew, cargo, and totals may not follow the construction table.",
-   "cargo": 1000
+   "revision": 2,
+   "note": "Template correction: removed the assumed 1 Mass of cargo (2,000 tons). The example prints 1,000 tons. The wing (20 fighters and 5 corvettes) is excluded from the builder price. The example lists AC 14 and a 200 minimum crew; construction uses AC 15 with the installed defense and a 300 minimum from the hull table. Two extra fuel loads remain a builder assumption.",
+   "cargo": 1000,
+   "ac": 14,
+   "crewMin": 200
   }
  ]
 };

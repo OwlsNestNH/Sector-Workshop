@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {catalog} from '../src/ships/data.mjs';
-import {calculate,componentTerms,blank,template,readDraft,eligible} from '../src/ships/engine.mjs';
+import {calculate,componentTerms,blank,template,readDraft,eligible,installComponent} from '../src/ships/engine.mjs';
 const p=id=>catalog.parts.find(x=>x.id===id), h=id=>catalog.hulls.find(x=>x.id===id);
 test('all ten Revised examples load with independently editable parts',()=>{
  assert.equal(catalog.templates.length,10);
@@ -77,4 +77,74 @@ test('JSON import validates all fields and preserves math and edit history',()=>
  assert.throws(()=>readDraft({...d,hull:'no-such-hull'}));
  assert.throws(()=>readDraft({...d,items:[{id:'plasma-beam',qty:-1}]}));
  assert.throws(()=>readDraft({...d,items:[{id:'plasma-beam',qty:1,ammo:1.5}]}));
+});
+test('drive selection replaces any existing upgrade, and malformed older imports never double-credit the system drive',()=>{
+ const d=blank();installComponent(d,'system-drive');installComponent(d,'system-drive');
+ assert.equal(d.items.length,1);
+ assert.equal(calculate(d).totals.cost,450000);
+ d.items[0].qty=12;
+ assert.equal(calculate(d).totals.cost,450000);
+ assert.match(calculate(d).warn.join(),/Only the last compatible drive counts/);
+ installComponent(d,'drive-3-upgrade');
+ assert.deepEqual(d.items.map(x=>x.id),['drive-3-upgrade']);
+ assert.equal(calculate(d).totals.cost,700000);
+ d.items.push({id:'system-drive',qty:2});
+ const old=calculate(readDraft(d));
+ assert.equal(old.totals.drive,'System only');
+ assert.deepEqual([old.totals.cost,old.totals.power,old.totals.mass],[450000,12,19]);
+ assert.equal(old.rows[0].appliedQty,0);
+});
+test('hydroponics fully supplies covered crew and reduces stores usage for larger complements',()=>{
+ const d=blank('fleet-cruiser');d.items=[{id:'hydroponic-production',qty:1}];
+ assert.deepEqual([calculate(d).totals.hydroCapacity,calculate(d).totals.stores],[200,Infinity]);
+ d.crew=250;
+ assert.equal(calculate(d).totals.stores,8);
+ d.items[0].qty=2;
+ assert.equal(calculate(d).totals.hydroCapacity,400);
+ assert.equal(calculate(d).totals.stores,Infinity);
+ d.crew=0;
+ assert.equal(calculate(d).totals.stores,null);
+});
+test('Foxer drone ammo is free but overflow takes magazine mass',()=>{
+ const d=blank('fleet-cruiser');d.items=[{id:'foxer-drones',qty:1,ammo:6}];
+ const r=calculate(d).rows[0];
+ assert.deepEqual([r.clip,r.ammoMass,r.ammoCost,r.mass],[5,1,0,4]);
+ const larger=componentTerms(p('foxer-drones'),h('carrier'),{qty:2,ammo:21});
+ assert.deepEqual([larger.clip,larger.ammoMass,larger.ammoCost],[10,1,0]);
+});
+test('a smaller workshop uses its own scale, preserves round-trips, and flags oversize after a hull change',()=>{
+ const d=blank('carrier');d.items=[{id:'workshop',qty:1,workshopClass:1}];
+ const x=calculate(readDraft(JSON.parse(JSON.stringify(d)))).rows[0];
+ assert.deepEqual([x.cost,x.power,x.mass],[5000,1,1]);
+ d.items[0].workshopClass=2;
+ assert.deepEqual([calculate(d).rows[0].cost,calculate(d).rows[0].mass],[12500,2]);
+ d.hull='free-merchant';
+ assert.match(calculate(d).warn.join(),/Workshop size exceeds/);
+ assert.throws(()=>readDraft({...d,items:[{id:'workshop',qty:1,workshopClass:-1}]}));
+});
+test('stock cargo corrections preserve printed amounts, note the changes and do not retrofit existing drafts',()=>{
+ for(const [id,printed,oldQty] of [['fleet-cruiser',60,3],['battleship',200,1],['carrier',1000,1]]){
+  const b=template(id),calc=calculate(b);
+  assert.equal(b.templateRevision,2);
+  assert.equal(readDraft(b).templateRevision,2);
+  assert.equal(calc.t.cargo,printed);
+  assert.equal(calc.totals.cargo,0);
+  assert.match(calc.t.note,/Template correction/);
+  assert.ok(b.log.some(x=>x.action==='Stock template correction'));
+  const legacy=readDraft({...b,templateRevision:undefined,items:[...b.items,{id:'cargo-space',qty:oldQty}]});
+  assert.ok(calculate(legacy).totals.cargo>=600);
+  assert.equal(legacy.templateRevision,undefined);
+ }
+});
+test('all single-component options across all hulls return finite budgets and check compatibility',()=>{
+ let valid=0,invalid=0;
+ for(const h of catalog.hulls)for(const p of catalog.parts){
+  const d=blank(h.id);d.items=[{id:p.id,qty:1}];
+  const x=calculate(readDraft(d));
+  const listed=eligible(p,h);
+  assert.equal(x.warn.some(w=>w.includes('is not compatible')),!listed);
+  assert.ok(['cost','power','mass','hard'].every(k=>Number.isFinite(x.totals[k])));
+  if(listed)valid++;else invalid++;
+ }
+ assert.deepEqual([valid,invalid],[660,216]);
 });
