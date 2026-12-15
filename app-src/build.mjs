@@ -34,3 +34,7 @@ for(const [input,output] of [['societies.html','societies.html'],['societies.css
 for(const name of ['factions.html','factions.css','factions.mjs','faction-engine.mjs','faction-catalog.mjs','faction-store.mjs']){
  fs.copyFileSync(path.join(root,'src','factions',name),path.join(hub,name));
 }
+
+for(const name of ['worlds.html','worlds.css','worlds.mjs','world-data.mjs','world-engine.mjs','world-store.mjs']){
+ fs.copyFileSync(path.join(root,'src','worlds',name),path.join(hub,name));
+}

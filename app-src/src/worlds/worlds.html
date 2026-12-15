@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>World &amp; Adventure Generator Beta · Sector Workshop</title><meta name="description" content="Turn two world tags into a playable SWN Revised job."><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="factions.css"><link rel="stylesheet" href="worlds.css"><script type="module" src="worlds.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to generator</a><header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Navigation"><a href="index.html#tools">Tools</a><a href="changelog.html#world-generator">Change log</a><a href="resources.html">Resources</a></nav></div></header>
+<main id="main" class="wrap"><div class="intro"><div><p class="eyebrow">GM PREP · SWN REVISED</p><h1>World &amp; Adventure Generator</h1><p class="hero-copy">Two tags for the world. One job the crew can take.</p></div><span class="badge">Beta 0.1</span></div>
+<div class="card toolbar"><label>Saved worlds <select id="saved"></select></label><div class="buttons"><button id="new" type="button">New world</button><button id="example" type="button">Try example</button><button id="import" type="button">Import backup</button><input id="file" type="file" accept=".json,application/json" hidden></div></div>
+<p id="status" class="message" role="status" aria-live="polite"></p>
+<div class="desk-layout"><div class="stack">
+<details open class="card panel"><summary><span class="eyebrow">01</span> World profile</summary>
+<div class="fields"><label>World name <input data-text="name" maxlength="120" placeholder="Name a new world or enter an existing one"></label><label>Dice mode <select id="mode"><option value="digital">Digital dice</option><option value="manual">Enter physical dice</option></select></label></div>
+<div class="buttons"><button type="button" class="primary" data-roll="world">Roll unlocked world rows</button><button type="button" class="ref" data-help="tags">ⓘ World tags · p. 132</button></div>
+<p class="hint">Pick two different tags. Choose an environmental result or use the printed 2d6 tables. A lock keeps the result when you reroll other rows.</p>
+<div id="worldRows"></div><div id="worldAlerts"></div>
+<label>World notes <textarea data-text="worldNote" maxlength="2600" rows="2" placeholder="What matters here: law, starport, local tension, or what outsiders should know."></textarea></label>
+</details>
+<details open class="card panel"><summary><span class="eyebrow">02</span> Adventure job</summary>
+<div class="fields"><label>Job title <input data-text="title" maxlength="120" placeholder="Name this job"></label><label>Campaign incident (GM only) <input data-text="incident" maxlength="1800" placeholder="Optional: paste a consequence from a faction turn"></label></div>
+<div class="buttons"><button type="button" class="primary" data-roll="job">Roll unlocked job rows</button><button type="button" class="ref" data-help="jobs">ⓘ Build a job · pp. 174–175</button></div>
+<p class="hint">The book supplies the outline structure; these are original job prompts, not the printed adventure-seed table. Edit anything or use your own.</p>
+<div id="jobRows"></div>
+<label>Private GM notes <textarea data-text="gmNotes" maxlength="5000" rows="3" placeholder="Clues, NPC motives, secrets, and fallback routes."></textarea></label>
+</details>
+<details class="card panel"><summary><span class="eyebrow">03</span> Roll and edit audit</summary><div id="audit"></div></details>
+</div><aside class="stack" aria-label="Outline and exports">
+<section class="card panel"><p class="eyebrow">PRIVATE GM VIEW</p><div id="outline"></div>
+<div class="buttons output"><button id="gm" type="button">Download GM outline</button><button id="backup" type="button">Export editable backup</button></div></section>
+<details open class="card panel"><summary>Player briefing</summary><p class="hint">Only the text in this box is exported. The starter pitch copies the title, world, objective, and reward for you to review. It never copies the tags, rival, complications, incident, or GM notes.</p>
+<label>Public briefing <textarea data-text="brief" maxlength="6000" rows="7" placeholder="Write exactly what the players should know."></textarea></label>
+<div class="buttons output"><button id="starter" type="button">Insert starter pitch</button><button id="player" class="primary" type="button">Download player briefing</button></div>
+</details></aside></div></main>
+<dialog id="help"><h2 id="help-title"></h2><p class="eyebrow" id="help-page"></p><p id="help-copy"></p><form method="dialog"><button autofocus>Close</button></form></dialog>
+<dialog id="physical"><form id="physical-form"><h2>Enter physical dice</h2><p class="hint">Enter each face, not the sum. For d100, use 1–100 or write 00 for 100.</p><div id="diceRows"></div><p id="diceError" class="message error" role="status"></p><div class="buttons"><button class="primary" type="submit">Record dice</button><button id="cancel" type="button">Cancel</button></div></form></dialog>
+<footer class="wrap foot">Unofficial tool for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford. References use printed pages. Saved worlds stay in the current browser.</footer></body></html>
