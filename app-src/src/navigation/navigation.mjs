@@ -1,0 +1,145 @@
+import {atlas,deriveShip,drill,plot} from './nav-engine.mjs';
+import * as shipEngine from '../ships/engine.mjs';
+import {openStore} from '../ships/store.mjs';
+import {listSectors} from '../sectors/sector-store.mjs';
+import {point} from '../sectors/sector-engine.mjs';
+
+const q=id=>document.getElementById(id);
+const ids=['ship','west','east','from','to','priority','mode','fuel-policy','fuel','trim','cross'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=x=>Number(x.toFixed(2)).toString();
+const locationOf=w=>(w.side?w.side+'-':'')+w.hex;
+const label=w=>w.name+' · '+locationOf(w);
+const svgNS='http://www.w3.org/2000/svg';
+const prefsKey='sector-workshop-navigation-v1';
+let sectors=[],ships={},map=null,profile=null,route=null,confirmed=new Set(), prefs={};
+function status(t='',error=false){const el=q('status');el.textContent=t;el.toggleAttribute('data-error',error);}
+function options(el,pairs,value=el.value){
+ el.replaceChildren(...pairs.map(([v,l])=>new Option(l,v)));
+ if(pairs.some(([v])=>v===value))el.value=value;
+}
+function save(){
+ try{
+  const v=Object.fromEntries(ids.map(id=>[id,q(id).type==='checkbox'?q(id).checked:q(id).value]));
+  // Keep confirmations for maps used in other plans, but do not grow the cache indefinitely.
+  v.stops=[...confirmed].slice(-500);v.lastPlotted=Boolean(route);
+  localStorage.setItem(prefsKey,JSON.stringify(v));
+ }catch{}
+}
+function load(){
+ try{const v=JSON.parse(localStorage.getItem(prefsKey)||'{}');prefs=v&&typeof v==='object'&&!Array.isArray(v)?v:{};confirmed=new Set(Array.isArray(prefs.stops)?prefs.stops.filter(x=>typeof x==='string'&&x.length<260).slice(-500):[]);}catch{}
+}
+function sectorStop(w){return (w.side==='E'?q('east').value:q('west').value)+'|'+w.id.split(':')[1];}
+function sources(initial=false){
+ const shipRecords=openStore(localStorage).load();ships=shipRecords.drafts;sectors=listSectors(localStorage).map(x=>x.state);
+ options(q('ship'),[['sample','Example: Free Merchant'],...Object.entries(ships).map(([id,s])=>[id,s.name||shipEngine.calculate(s).h.name])],initial?prefs.ship??shipRecords.active??'sample':q('ship').value);
+ options(q('west'),sectors.length?sectors.map(x=>[x.id,x.name]):[['','No saved sectors']],initial?prefs.west:q('west').value);
+ syncEast(initial?prefs.east:q('east').value);syncWorlds(initial?prefs.from:q('from').value,initial?prefs.to:q('to').value);
+ syncShip(false);
+ if(initial&&prefs.fuel!==''&&Number.isInteger(Number(prefs.fuel))&&Number(prefs.fuel)>=0&&Number(prefs.fuel)<=profile.capacity)q('fuel').value=prefs.fuel;
+}
+function syncEast(value){
+ options(q('east'),[['','None'],...sectors.filter(s=>s.id!==q('west').value).map(x=>[x.id,x.name])],value);
+}
+function syncShip(reset){
+ const d=q('ship').value==='sample'?shipEngine.template('free-merchant'):ships[q('ship').value]??shipEngine.template('free-merchant');
+ profile=deriveShip(d,shipEngine);
+ const f=q('fuel');f.max=profile.capacity;
+ if(reset||f.value===''||Number(f.value)>profile.capacity)f.value=profile.capacity;
+ q('ship-label').textContent=profile.rate?'Spike-'+profile.rate+' · '+profile.capacity+' fuel load'+(profile.capacity===1?'':'s')+' maximum'+(profile.scoop?' · Fuel scoops fitted':'')+(profile.crew<3?' · Fewer than three crew: confirm drill safety (p. 94).':'')+(profile.warnings.length?' · Check design warnings in Ship Builder.':''):'This design has no interstellar spike drive.';
+}
+function syncWorlds(from,to){
+ const home=sectors.find(s=>s.id===q('west').value),east=sectors.find(s=>s.id===q('east').value);
+ map=home?atlas(home,east):null;
+ const choices=(map?.worlds??[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(w=>[w.id,label(w)]);
+ options(q('from'),[['','Select departure'],...choices],from);
+ options(q('to'),[['','Select destination'],...choices],to);
+ updateCross();renderStops();
+}
+function updateCross(){q('cross-row').hidden=!(map?.wide&&q('mode').value==='marked');}
+function renderStops(){
+ const query=q('search-stops').value.trim().toLowerCase(), worlds=(map?.worlds??[]).slice().sort((a,b)=>a.name.localeCompare(b.name));
+ q('stop-count').textContent='('+worlds.filter(w=>confirmed.has(sectorStop(w))).length+')';
+ const subset=worlds.filter(w=>label(w).toLowerCase().includes(query));
+ q('stop-list').innerHTML=subset.length?subset.map(w=>'<label class="stop"><input type="checkbox" value="'+esc(w.id)+'" '+(confirmed.has(sectorStop(w))?'checked':'')+'> '+esc(label(w))+'</label>').join(''):'<p class="quiet-text">No matching systems.</p>';
+}
+function chart(){
+ if(!map){q('chart').innerHTML='<p>Save or import a map in Sector Creator to get started.</p>';return;}
+ const size=20;
+ const elem=(name,attrs)=>{const el=document.createElementNS(svgNS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
+ const svg=elem('svg',{viewBox:'0 0 '+((map.wide?16:8)*30+24)+' 386',role:'img','aria-label':'Sector map showing systems and plotted route'});
+ const byHex=new Map(map.worlds.map(w=>[w.q+','+w.r,w]));
+ for(let c=1;c<=(map.wide?16:8);c++)for(let r=1;r<=10;r++){
+  const [x,y]=point(c,r,size);
+  svg.append(elem('polygon',{points:Array.from({length:6},(_,i)=>(x+size*Math.cos(i*Math.PI/3))+','+(y+size*Math.sin(i*Math.PI/3))).join(' '),fill:c>8?'#1b3348':'#172b3c',stroke:'#416071','stroke-width':'.65'}));
+ }
+ if(map.wide)svg.append(elem('line',{x1:245,y1:1,x2:245,y2:384,stroke:'#a5bdd1','stroke-width':1,'stroke-dasharray':'3 4','stroke-opacity':'.65'}));
+ for(const leg of route?.legs??[]){
+  const [x,y]=point(leg.from.q,leg.from.r,size),[x2,y2]=point(leg.to.q,leg.to.r,size);
+  svg.append(elem('line',{x1:x,y1:y,x2,y2,stroke:'#a4f4c1','stroke-width':2.3,'stroke-dasharray':leg.marked?'none':'3 3'}));
+ }
+ for(const w of byHex.values()){
+  const [x,y]=point(w.q,w.r,size), active=[q('from').value,q('to').value].includes(w.id), ref=route?.legs.some(l=>l.refuel&&l.from.id===w.id);
+  const dot=elem('circle',{cx:x,cy:y,r:active?5:ref?4:2.7,fill:active?'#ffc691':ref?'#a4f4c1':'#dbeef6'});const title=elem('title',{});title.textContent=label(w);dot.append(title);svg.append(dot);
+  if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle'});t.textContent=locationOf(w);svg.append(t);}
+ }
+ q('chart').replaceChildren(svg);
+}
+function reset(){
+ route=null;q('result').innerHTML='<p>'+(map?'Choose a ship and two systems, then plot a route.':'Save a sector in Sector Creator, then return here.')+'</p>';chart();status();save();
+}
+function plan(){
+ route=null;
+ const from=q('from').value,to=q('to').value;
+ try{
+  if(!map)throw Error('Save a map in Sector Creator first.');
+  const fuel=q('fuel').value;
+  if(fuel==='')throw Error('Enter your starting fuel loads.');
+  const settings={origin:from,destination:to,rate:profile.rate,capacity:profile.capacity,startingFuel:Number(fuel),trim:q('trim').checked,mode:q('mode').value,cross:q('cross').checked,priority:q('priority').value,fuelPolicy:q('fuel-policy').value,stops:map.worlds.filter(w=>confirmed.has(sectorStop(w))).map(w=>w.id)};
+  route=plot(map,settings);
+  const a=map.worlds.find(w=>w.id===from),b=map.worlds.find(w=>w.id===to),direct=drill(a,b,profile.rate,settings.trim);
+  const head='<p><strong>'+esc(label(a))+' to '+esc(label(b))+'</strong><br>Direct: '+direct.hexes+' hex'+(direct.hexes===1?'':'es')+(direct.inRange?' · within drive range (rutter and fuel still required)':' · exceeds Spike-'+profile.rate+' range')+'.</p>';
+  if(!route){
+   q('result').innerHTML=head+'<p class="warn">No route under these settings. Check available fuel, confirmed stops, the marked-route filter, or drive range.</p><p>Switch to assumed fuel for a provisional route; it will flag where fuel needs confirming.</p>';
+   status('No route found.',true);
+  }else{
+   const legs=route.legs;
+   q('result').innerHTML=head+'<div class="statbar"><span>'+num(route.days)+' drill days</span><span>'+legs.length+' drills</span><span>'+route.refuels+' refuels</span><span>'+route.fuel+' loads on arrival</span></div>'+
+    (settings.trim?'<p class="warn">Time assumes a successful trim on every drill. Range stays at Spike-'+profile.rate+'.</p>':'')+
+    (legs.some(l=>l.assumedRefuel)?'<p class="warn">Provisional: confirm each assumed fuel stop before flying.</p>':'')+
+    (legs.some(l=>!l.marked)?'<p class="warn">Some legs are not marked on your maps. Verify their rutters.</p>':'')+
+    '<ol class="legs">'+legs.map(l=>'<li><strong>'+esc(label(l.from))+' to '+esc(label(l.to))+'</strong>'+
+      '<p>'+l.hexes+' hex · '+num(l.days)+' days · '+l.departure+' → '+l.arrival+' fuel'+(l.border?' · crosses sector edge':'')+'</p>'+
+      (l.refuel?'<p class="'+(l.assumedRefuel?'warn':'')+'">'+(l.assumedRefuel?'Confirm refueling':'Refuel')+' at '+esc(l.from.name)+' before departure.</p>':'')+
+      '<details class="leg-more"><summary>Leg math &amp; rules · pp. 110–111</summary><p>6 days × '+l.hexes+' ÷ '+route.speed+' = '+num(l.days)+' days. '+l.hexes+' ≤ '+route.rate+' hex range. One full load used. '+(l.marked?'Marked Sector Creator route; verify the rutter.':'No route marking; rutter not verified.')+'</p></details></li>').join('')+'</ol>';
+   status('Route plotted. Fuel and saves were not changed.');
+  }
+  chart();save();
+ }catch(e){q('result').innerHTML='<p>No route to display.</p>';chart();status(e.message,true);save();}
+}
+function start(){
+ load();
+ for(const id of ['priority','mode','fuel-policy','trim','cross']){
+  const el=q(id),v=prefs[id];if(el.type==='checkbox')el.checked=v===true;else if([...el.options].some(o=>o.value===v))el.value=v;
+ }
+ sources(true);chart();
+ if(prefs.lastPlotted&&q('from').value&&q('to').value)plan();
+ else if(!map)q('result').textContent='Save a sector in Sector Creator, then return here.';
+ q('planner').addEventListener('submit',e=>{e.preventDefault();plan();});
+ for(const id of ids)q(id).addEventListener('change',()=>{
+  if(id==='west'){syncEast(q('east').value);syncWorlds('','');}
+  if(id==='east')syncWorlds('','');
+  if(id==='ship')syncShip(true);
+  if(id==='mode')updateCross();
+  reset();
+ });
+ q('search-stops').addEventListener('input',renderStops);
+ q('stop-list').addEventListener('change',e=>{
+  const w=map?.worlds.find(w=>w.id===e.target.value);if(!w)return;
+  const k=sectorStop(w);if(e.target.checked)confirmed.add(k);else confirmed.delete(k);
+  q('stop-count').textContent='('+map.worlds.filter(w=>confirmed.has(sectorStop(w))).length+')';reset();
+ });
+ q('rules-button').addEventListener('click',()=>q('rules').showModal());
+ window.addEventListener('storage',e=>{if(e.key===null||e.key?.startsWith('sector-workshop-sector-')||e.key?.startsWith('sector-workshop-shipyard-')){sources();reset();}});
+}
+try{start()}catch(err){status('Could not open the planner: '+err.message,true);}

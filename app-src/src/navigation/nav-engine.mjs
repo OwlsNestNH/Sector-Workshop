@@ -1,0 +1,74 @@
+import {distance,key} from '../sectors/sector-engine.mjs';
+
+const whole=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const edge=(a,b)=>[a,b].sort().join('|');
+export function atlas(west,east=null){
+ if(!west||!Array.isArray(west.systems)||east?.id===west.id)throw Error('Choose distinct sectors.');
+ const worlds=[],marked=new Set();
+ for(const [index,sector] of [west,east].entries()){
+  if(!sector)continue;
+  const ids=new Map();
+  for(const s of sector.systems){
+   const id=index+':'+s.id;ids.set(s.id,id);
+   worlds.push({id,name:s.name,sector:sector.name,side:east?(index?'E':'W'):'',hex:key(s.q,s.r),q:s.q+8*index,r:s.r});
+  }
+  for(const r of sector.routes)if(ids.has(r.from)&&ids.has(r.to))marked.add(edge(ids.get(r.from),ids.get(r.to)));
+ }
+ return {worlds,marked,wide:!!east};
+}
+export function deriveShip(d,engine){
+ const s=engine.calculate(d), t=s.totals;
+ return {name:d.name||s.h.name,rate:t.drillRating??0,capacity:t.fuel,crew:d.crew,scoop:d.items.some(i=>i.id==='fuel-scoops'&&i.qty>0),warnings:s.warn};
+}
+export function drill(a,b,rate,trim=false){
+ const hexes=distance(a,b), effective=rate+(trim?1:0);
+ return {hexes,days:effective?6*hexes/effective:null,inRange:rate>0&&hexes>0&&hexes<=rate,trim};
+}
+export function plot(map,settings){
+ const {origin,destination,rate,capacity,startingFuel,trim=false,mode='all',cross=false,priority='time',fuelPolicy='marked',stops=[]}=settings;
+ if(!whole(rate,1,6))throw Error('This ship has no interstellar spike drive.');
+ if(!whole(capacity,1,999)||!whole(startingFuel,0,capacity))throw Error('Enter whole fuel loads within the tank capacity.');
+ const byId=new Map(map.worlds.map(w=>[w.id,w])), first=byId.get(origin), last=byId.get(destination);
+ if(!first||!last||origin===destination)throw Error('Choose two different systems.');
+ const stopSet=new Set(stops), canFuel=w=>fuelPolicy==='assume'||stopSet.has(w.id);
+ const speed=rate+(trim?1:0);
+ // At most N-1 legs are useful between opportunities to top off: more fuel
+ // than the entire simple path cannot improve it. Keep reported tanks exact.
+ const graph=new Map(map.worlds.map(w=>[w.id,[]]));
+ for(let i=0;i<map.worlds.length;i++)for(let j=i+1;j<map.worlds.length;j++){
+  const a=map.worlds[i],b=map.worlds[j],hexes=distance(a,b);
+  const marked=map.marked.has(edge(a.id,b.id)),border=a.side!==b.side;
+  if(hexes>rate||!hexes||(mode==='marked'&&!marked&&!(cross&&border)))continue;
+  graph.get(a.id).push({to:b,hexes,marked,border});graph.get(b.id).push({to:a,hexes,marked,border});
+ }
+ const cost=n=>priority==='drills'?[n.legs,n.hexes,n.refuels,-n.fuel]:[n.hexes,n.legs,n.refuels,-n.fuel];
+ const cmp=(a,b)=>{const x=cost(a),y=cost(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;};
+ const queue=[];const best=new Map();
+ function push(n){
+  const token=n.world.id+'@'+Math.min(n.fuel,map.worlds.length);
+  if(best.has(token)&&cmp(best.get(token),n)<=0)return;
+  best.set(token,n);n.token=token;queue.push(n);
+  for(let i=queue.length-1;i>0;){const p=(i-1)>>1;if(cmp(queue[p],queue[i])<=0)break;[queue[p],queue[i]]=[queue[i],queue[p]];i=p;}
+ }
+ function pop(){
+  const top=queue[0],t=queue.pop();if(!queue.length)return top;queue[0]=t;
+  for(let i=0;;){let j=2*i+1;if(j>=queue.length)break;if(j+1<queue.length&&cmp(queue[j+1],queue[j])<0)j++;if(cmp(queue[i],queue[j])<=0)break;[queue[i],queue[j]]=[queue[j],queue[i]];i=j;}return top;
+ }
+ push({world:first,fuel:startingFuel,legs:0,hexes:0,refuels:0,parent:null});
+ while(queue.length){
+  const n=pop();if(best.get(n.token)!==n)continue;
+  if(n.world.id===last.id){
+   const legs=[];for(let x=n;x.parent;x=x.parent)legs.unshift(x.leg);
+   return {legs,hexes:n.hexes,days:6*n.hexes/speed,fuel:n.fuel,refuels:n.refuels,rate,speed};
+  }
+  for(const g of graph.get(n.world.id)){
+   for(const departure of [n.fuel,...(canFuel(n.world)&&n.fuel<capacity?[capacity]:[])]){
+    if(!departure)continue;
+    const refuel=departure>n.fuel;
+    push({world:g.to,fuel:departure-1,legs:n.legs+1,hexes:n.hexes+g.hexes,refuels:n.refuels+Number(refuel),parent:n,
+     leg:{from:n.world,to:g.to,hexes:g.hexes,days:6*g.hexes/speed,marked:g.marked,border:g.border,refuel,assumedRefuel:refuel&&!stopSet.has(n.world.id),departure,arrival:departure-1}});
+   }
+  }
+ }
+ return null;
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crew &amp; Ship Console · Sector Workshop</title><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="crew.css"><script defer src="crew-character.js"></script><script type="module" src="crew.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Site navigation"><a href="index.html#tools">Tool hub</a><a href="changelog.html#crew-console">Change log</a></nav></div></header>
+<main class="wrap console" id="main">
+<section class="console-intro"><p class="eyebrow">SECTOR WORKSHOP / FLIGHT DECK</p><h1>Crew &amp; Ship Console <span class="badge">Beta</span></h1><p>Assign station leads, track injuries and fuel, and keep a log of what changed at the table.</p></section>
+<section class="card console-setup" aria-label="Play consoles">
+<div class="controls"><label>Saved play consoles<select id="saved"><option value="">No play consoles yet</option></select></label><button class="button quiet" id="backup" disabled>Export backup</button><button class="button quiet" id="import">Import backup</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+<form class="controls" id="new-console"><label>Start from a ship<select id="source-ship"></select></label><label>Console name <span class="muted">(optional)</span><input id="console-name" maxlength="120" placeholder="e.g., Thursday crew"></label><button class="button" type="submit">New play console</button></form>
+<p class="hint">Choose a saved design from <a href="shipyard.html">Ship Builder</a>, or try the Free Merchant example. This tool copies the starting stats; play changes never edit the original. Saves stay in this browser.</p>
+</section>
+<p id="console-status" aria-live="polite" role="status"></p>
+<section id="empty" class="card empty"><p class="eyebrow">NO CONSOLE SELECTED</p><h2>Start with a ship</h2><p>Pick a design above. Then bring aboard saved characters or put an NPC on the roster.</p></section>
+<div id="play" hidden>
+<section class="card ship-panel" aria-labelledby="ship-heading">
+<div class="line"><div><p class="eyebrow">SHIP STATUS</p><h2 id="ship-heading"></h2><p class="muted" id="ship-profile"></p></div><div id="ship-readout"></div></div>
+<div id="ship-stats" class="metrics"></div></section>
+<div class="console-grid">
+<section class="card roster-panel" aria-labelledby="roster-heading"><div class="line"><div><p class="eyebrow">CREW MANIFEST</p><h2 id="roster-heading">Crew &amp; stations</h2></div><button type="button" class="button quiet" data-help="station">Station rules</button></div>
+<form class="controls" id="add-saved"><label>Character Creator draft<select id="source-character"></select></label><button class="button" id="add-draft" type="submit">Add saved character</button></form>
+<details class="subpanel"><summary>Add a crew member manually</summary><form id="add-manual" class="controls"><label>Name<input name="name" required maxlength="120"></label><label>Max HP<input name="hp" type="number" min="1" max="99999" value="4" required></label><label>Max Strain<input name="strain" type="number" min="0" max="999" value="10" required></label><button class="button quiet" type="submit">Add to roster</button></form></details>
+<div id="crew-list"></div></section>
+<section class="card repairs-panel" aria-labelledby="repairs-heading"><div class="line"><div><p class="eyebrow">ENGINEERING LOG</p><h2 id="repairs-heading">Repairs</h2></div><button type="button" class="button quiet" data-help="repair">Repair rules</button></div>
+<form class="controls" id="repair-form"><label>Damage or task<input id="repair-label" required maxlength="180" placeholder="e.g., Drive degraded; repair at port"></label><button class="button" type="submit">Log repair</button></form>
+<div id="repair-list"></div></section>
+</div>
+<details class="card audit-panel"><summary>Session audit <span id="audit-count"></span></summary><div class="audit-inner"><button class="button quiet" id="undo" disabled>Undo last change</button><ol id="audit"></ol></div></details>
+</div></main>
+<dialog id="rules"><div class="dialog-inner"><form method="dialog"><button class="button quiet close-rules">Close</button></form><p class="eyebrow">REVISED EDITION REFERENCE</p><h2 id="rule-title"></h2><p id="rule-page"></p><p id="rule-body"></p></div></dialog>
+<footer class="foot"><div class="wrap"><p>Sector Workshop · Unofficial fan tool for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement.</p></div></footer></body></html>

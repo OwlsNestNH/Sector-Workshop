@@ -45,3 +45,14 @@ for(const name of ['sectors.html','sectors.css','sectors.mjs','sector-engine.mjs
  const content=read('sectors/'+name).replaceAll('../worlds/','./');
  fs.writeFileSync(path.join(hub,name),content);
 }
+
+for(const name of ['crew.html','crew.css','crew.mjs','crew-engine.mjs']){
+ const content=read('crew/'+name).replaceAll("'../ships/store.mjs'","'./ships-store.mjs'").replaceAll("'../ships/engine.mjs'","'./ships-engine.mjs'");
+ fs.writeFileSync(path.join(hub,name),content);
+}
+fs.writeFileSync(path.join(hub,'crew-character.js'),['data.js','engine.js','storage.js'].map(read).join('\n;\n'));
+
+for(const name of ['navigation.html','navigation.css','navigation.mjs','nav-engine.mjs']){
+ const content=read('navigation/'+name).replaceAll("'../ships/store.mjs'","'./ships-store.mjs'").replaceAll("'../ships/engine.mjs'","'./ships-engine.mjs'").replaceAll('../sectors/','./');
+ fs.writeFileSync(path.join(hub,name),content);
+}
