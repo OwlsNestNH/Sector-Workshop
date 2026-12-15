@@ -51,3 +51,45 @@ test('a tab that was already open cannot drop a newly created draft',()=>{
  a.save('b',{...x.drafts.b,name:'A edit'},x.versions.b);
  assert.equal(a.load().drafts.new.name,'Corvette');
 });
+test('deleting a selected ship hides all its older revisions without affecting other ships',()=>{
+ const [d,a,b]=pair(), start=a.load();
+ a.save('a',{...start.drafts.a,name:'First'},start.versions.a);
+ const stale=a.load();
+ b.save('a',{...stale.drafts.a,name:'Second'},stale.versions.a);
+ const current=a.load();
+ assert.equal(a.remove(current.versions.a),true);
+ const next=openStore(d,'fresh').load();
+ assert.equal(next.hasDeletes,true);
+ assert.equal(next.drafts.a,undefined);
+ assert.equal(next.active,'b');
+ assert.equal(next.drafts.b.name,'Shuttle');
+ assert.throws(()=>a.save('a',stale.drafts.a,stale.versions.a),{code:'SHIP_REMOVED'});
+ assert.throws(()=>b.save('a',template('free-merchant')),{code:'SHIP_REMOVED'});
+});
+test('a stale delete confirmation cannot remove a newer revision',()=>{
+ const [,a,b]=pair(), before=a.load();
+ b.save('a',{...before.drafts.a,name:'Updated elsewhere'},before.versions.a);
+ assert.equal(a.remove(before.versions.a),false);
+ assert.equal(a.load().drafts.a.name,'Updated elsewhere');
+});
+test('deleting one concurrent revision preserves the alternate and suppresses only deleted history',()=>{
+ const [,a,b]=pair(), before=a.load();
+ const left=a.save('a',{...before.drafts.a,name:'Left'},before.versions.a);
+ const right=b.save('a',{...before.drafts.a,name:'Right'},before.versions.a);
+ assert.equal(a.remove(left),true);
+ assert.equal(b.load().drafts.a.name,'Right');
+ assert.equal(b.load().alternates.size,0);
+ const head=b.save('a',{...before.drafts.a,name:'Right continues'},right);
+ assert.equal(b.remove(head),true);
+ assert.equal(a.load().drafts.a,undefined);
+ assert.equal(a.load().drafts.b.name,'Shuttle');
+});
+test('the last saved ship can be removed and new ship IDs are unaffected',()=>{
+ const d=disk(),a=openStore(d,'tab-a');
+ const x=a.save('first',template('free-merchant'));a.select('first');
+ assert.equal(a.remove(x),true);
+ assert.equal(a.load().active,undefined);
+ assert.equal(a.load().hasDeletes,true);
+ a.save('second',template('shuttle'));
+ assert.equal(a.load().active,'second');
+});

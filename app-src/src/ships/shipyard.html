@@ -8,12 +8,14 @@
 <section class="intro"><p class="eyebrow">SECTOR WORKSHOP / SHIPYARD</p><h1>Ship Builder <span class="badge">Beta</span></h1><p>Start with a book ship or pick a bare hull. See what every change costs before you commit it.</p></section>
 <section class="card workbench" aria-label="Start or manage a ship">
  <div class="field"><label for="starter">Start from</label><select id="starter"></select></div>
- <button id="start" class="button">Load design</button>
- <button id="duplicate" class="button quiet">Duplicate draft</button>
+ <button id="start" class="button">New Ship</button>
+ <button id="duplicate" class="button quiet">Duplicate Ship</button>
  <button id="download" class="button quiet">Export JSON</button><button id="upload" class="button quiet">Import JSON</button>
  <input type="file" id="file" accept=".json,application/json" hidden>
- <div class="field draft"><label for="draft">Local draft</label><select id="draft"></select></div>
+ <div class="field draft"><label for="draft">Saved ships <span id="ship-count"></span></label><select id="draft"></select></div>
+ <button id="delete-ship" type="button" class="button danger">Delete Ship</button>
  <button id="print" class="button quiet">Print ship sheet</button>
+ <p class="hint">New Ship creates a separate design. Use Saved ships to switch between designs in this browser.</p>
  <p id="status" role="status"></p>
 </section>
 <div class="ship-layout">
@@ -38,5 +40,6 @@
 </div>
 </main>
 <footer class="foot"><div class="wrap"><strong>Sector Workshop · Owl’s Nest</strong><p>Unofficial, non-commercial companion for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement. <a href="usage.html">Usage notice</a></p></div></footer>
+<dialog id="delete-dialog" aria-labelledby="delete-title"><div><h2 id="delete-title">Delete ship?</h2><p id="delete-copy"></p><div class="delete-actions"><button id="cancel-delete" type="button" class="button quiet" autofocus>Cancel</button><button id="confirm-delete" type="button" class="button danger">Delete this ship</button></div></div></dialog>
 <dialog id="rules"><div><button id="close" class="button quiet">Close</button><h2 id="rule-title"></h2><p id="rule-body"></p><p id="rule-ref" class="hint"></p></div></dialog>
 </body></html>

@@ -20,15 +20,15 @@ function persist(message='Saved in this browser.'){
   next.active=key;
   db=next;store.select(key);
   const conflict=[...db.alternates].some(k=>db.versions[k].id===revision.id);
-  status(conflict?'Both edits were kept. Look for the alternate copy in Local draft.':message);
- }catch{status('Browser storage is unavailable or full. Export JSON to keep this design.')}
+  status(conflict?'Both edits were kept. Look for the alternate copy in Saved ships.':message);
+ }catch(err){status(err.code==='SHIP_REMOVED'?err.message:'Browser storage is unavailable or full. Export JSON to keep this design.')}
 }
 function addDraft(draft,announce){
  const id=token();
  db.active=id;db.drafts[id]=draft;
  if(announce){persist(announce);render()}
 }
-if(!db.active)addDraft(template('free-merchant'));
+if(!db.active)addDraft(db.hasDeletes?blank():template('free-merchant'));
 function record(action,detail,stable=false){
  d().log.push({action,detail});
  if(d().log.length>500)d().log.shift();
@@ -41,18 +41,42 @@ const change=(a,b)=>String(a)+' → '+String(b);
 $('starter').innerHTML='<optgroup label="Book examples">'+catalog.templates.map(t=>option('book:'+t.id,hulls[t.id].name+' · p. '+t.page)).join('')+'</optgroup><optgroup label="Bare hulls">'+catalog.hulls.map(h=>option('hull:'+h.id,h.name)).join('')+'</optgroup>';
 $('starter').value='book:free-merchant';
 $('hull').innerHTML=catalog.hulls.map(h=>option(h.id,h.name+' · '+CLASSES[h.cl])).join('');
-$('start').onclick=()=>{const [mode,id]=$('starter').value.split(':');addDraft(mode==='book'?template(id):blank(id),'Opened a new draft. Existing drafts are unchanged.')};
+$('start').onclick=()=>{const [mode,id]=$('starter').value.split(':');addDraft(mode==='book'?template(id):blank(id),'Created a new ship. Your other ships are unchanged.')};
 $('duplicate').onclick=()=>{const copy=readDraft(structuredClone(d()));copy.name=(copy.name||hulls[copy.hull].name)+' (copy)';addDraft(copy,'Made a separate copy.')};
 $('draft').onchange=e=>{
- let selected=e.target.value;
+ const selected=e.target.value, revision=db.versions[selected];
+ if(!revision){db.active=selected;render();return}
  try{
-  const next=store?.load(), revision=db.versions[selected];
-  const key=store?.follow(next,revision);
-  if(key){db=next;selected=key}
-  db.active=selected;store?.select(selected);
-  status('Opened local draft.');
- }catch{db.active=selected;status('Opened draft without browser storage.')}
+  const next=store.load(), key=store.follow(next,revision);
+  db=next;if(key)db.active=key;
+  if(!db.active)addDraft(blank());
+  if(db.versions[db.active])store.select(db.active);
+  status(key?'Opened saved ship.':'That ship is no longer available. Opened the next design.');
+ }catch{status('Could not refresh saved ships from browser storage.')}
  render();
+};
+let pendingDelete=null;
+$('delete-ship').onclick=()=>{
+ const revision=db.versions[db.active];if(!revision||!store)return;
+ const name=(d().name||hulls[d().hull].name)+(db.alternates.has(db.active)?' (alternate copy)':'');
+ pendingDelete={revision,name};
+ $('delete-copy').textContent='Delete “'+name+'” from this browser? Other ships and exported JSON files are unchanged. This cannot be undone.';
+ $('delete-dialog').showModal();
+};
+$('cancel-delete').onclick=()=>$('delete-dialog').close();
+$('delete-dialog').addEventListener('close',()=>{pendingDelete=null});
+$('confirm-delete').onclick=()=>{
+ const request=pendingDelete;if(!request)return;
+ pendingDelete=null;$('delete-dialog').close();
+ try{
+  const removed=store.remove(request.revision);
+  db=store.load();
+  if(!db.active)addDraft(blank());
+  if(db.versions[db.active])store.select(db.active);
+  render();
+  status(removed?'Deleted “'+request.name+'”.':'This ship changed or was removed in another tab. Nothing was deleted here. Review the saved ship before trying again.');
+  $('draft').focus();
+ }catch{status('Could not complete the deletion in browser storage. Reload to check your saved ships.')}
 };
 $('download').onclick=()=>{const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(d(),null,2)],{type:'application/json'}));a.href=url;a.download=(d().name.trim().replace(/[^a-z0-9_-]+/gi,'-')||'swn-ship')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Exported ship JSON.')};
 $('upload').onclick=()=>$('file').click();
@@ -213,7 +237,10 @@ function syncContent(el,html,stable){
 function render(stable=false){
  const ship=d(),{h,t,rows,totals:x,warn,notes}=calculate(ship);
  $('name').value=ship.name;$('hull').value=ship.hull;$('crew').value=ship.crew;
- $('draft').innerHTML=Object.entries(db.drafts).map(([k,v])=>option(k,(v.name||hulls[v.hull].name+' (unnamed)')+(db.alternates.has(k)?' (alternate copy)':''))).join('');$('draft').value=db.active;
+ const listed=Object.entries(db.drafts);
+ $('draft').innerHTML=listed.map(([k,v])=>option(k,(v.name||hulls[v.hull].name+' (unnamed)')+(db.alternates.has(k)?' (alternate copy)':'')+(!db.versions[k]?' (unsaved)':''))).join('');$('draft').value=db.active;
+ $('ship-count').textContent='('+Object.keys(db.versions).length+')';
+ $('delete-ship').disabled=!db.versions[db.active];
  choices();
  const stat=[['Power free',fmt(x.power)+' / '+h.power,'power',x.power<0],['Mass free',fmt(x.mass)+' / '+h.mass,'mass',x.mass<0],['Hardpoints free',fmt(x.hard)+' / '+h.hard,'hard',x.hard<0],['Build cost',credits(x.cost)+(rows.some(r=>r.unitCost===null)?' (partial)':''),'cost'],['6-mo. maintenance',credits(x.maintenance),'maintenance'],['Crew / max',x.crew+' / '+x.max,'crew',x.crew<h.crew[0]||x.crew>x.max],['Crew / year',credits(x.pay+x.provisions),'pay'],['Stores (months)',fmt(x.stores),'stores'],...(x.hydroCapacity?[['Hydroponics capacity',fmt(x.hydroCapacity)+' people','stores']]:[]),['Typical yard days',fmt(x.days),'days'],['HP',x.hp,'hp'],['AC',x.ac,'ac'],['Armor',x.armor,'armor'],['Speed',fmt(x.speed),'speed'],['Drive',x.drive,'drive'],['Cargo',fmt(x.cargo)+' t','cargo'],['Fuel loads',x.fuel,'fuel'],['Ordnance',credits(x.ammo),'ammo']];
  const compare=t?'<div class="book"><h3>Printed reference · p. '+t.page+'</h3><p>Book: '+credits(t.cost)+' · '+t.power+' free Power'+(t.powerBase!=null?' / '+t.powerBase:'')+' · '+t.mass+' free Mass · '+t.cp+' NPC command points'+(t.ac!=null?' · AC '+t.ac:'')+(t.crewMin!=null?' · Minimum crew '+t.crewMin:'')+(t.cargo!==undefined?' · '+t.cargo+' t cargo':'')+'. Live values above are recalculated from the installed components, not copied from this block.</p>'+((x.cost!==t.cost||x.power!==t.power||x.mass!==t.mass||t.note)?'<p class="hint">Differences can reflect either your edits or a mismatch inside the book. Compare a fresh copy for the stock build.'+(t.note?' '+esc(t.note):'')+'</p>'+(t.revision&&!ship.templateRevision?'<p class="hint">This saved draft predates the template correction. Its parts are unchanged. Load a fresh book example to compare.</p>':''):'')+'</div>':'';

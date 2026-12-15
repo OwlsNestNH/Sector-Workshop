@@ -40,3 +40,5 @@ dialog::backdrop{background:#000a}
 @media(max-width:850px){.ship-layout{grid-template-columns:1fr}.live{position:static;grid-row:1}}
 @media(max-width:480px){.wrap{width:calc(100% - 1rem)}.workbench .field,.catalog .field{flex:1 1 100%}.card{padding:.75rem}.editor details{padding:0}}
 @media print{body,.card{background:white!important;color:#111!important}.topbar,.intro,.workbench,.editor,.foot{display:none!important}.ship-layout{display:block}.tile,.alert{background:white;color:black;border-color:#555}.tile small,.hint{color:#333}.live{position:static;border:0}}
+
+.button.danger{background:transparent;border-color:#ab625e;color:#ffd2cb}.button.danger:hover:not(:disabled){background:#502824}.delete-actions{display:flex;gap:.65rem;flex-wrap:wrap}.delete-actions>.button{margin:0}
