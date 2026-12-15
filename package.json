@@ -1,1 +1,1 @@
-{"name":"sector-workshop","version":"0.1.11","private":true,"scripts":{"build":"node build.mjs","test":"node --test app-src/tests/engine.test.cjs app-src/tests/storage.test.cjs app-src/tests/ships.test.mjs app-src/tests/ship-store.test.mjs"}}
+{"name":"sector-workshop","version":"0.1.11","private":true,"scripts":{"build":"node build.mjs","test":"node --test app-src/tests/engine.test.cjs app-src/tests/storage.test.cjs app-src/tests/ships.test.mjs app-src/tests/ship-store.test.mjs app-src/tests/mechs.test.mjs"}}

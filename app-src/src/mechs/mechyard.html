@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mech Builder Beta · Sector Workshop</title><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="shipyard.css">
+<script type="module" src="mechyard.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Site navigation"><a href="index.html#tools">Tool hub</a><a href="changelog.html#mech-builder">Change log</a></nav></div></header>
+<main id="main" class="wrap">
+<section class="intro"><p class="eyebrow">SECTOR WORKSHOP / DELUXE RULES</p><h1>Mech Builder <span class="badge">Beta</span></h1><p>Build from a bare chassis or refit a book design. See the component math, what fits, and what it costs. Based on SWN Revised Deluxe, pp. 302–311.</p></section>
+<section class="card workbench" aria-label="Start or manage a mech">
+ <div class="field"><label for="starter">Start from</label><select id="starter"></select></div>
+ <button id="new" class="button">New Mech</button><button id="duplicate" class="button quiet">Duplicate</button>
+ <button id="export" class="button quiet">Export JSON</button><button id="import" class="button quiet">Import JSON</button>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+ <div class="field draft"><label for="draft">Saved mechs</label><select id="draft"></select></div>
+ <button id="delete" type="button" class="button danger">Delete Mech</button><button id="print" class="button quiet">Print mech sheet</button>
+ <p class="hint">Drafts stay in this browser. Export JSON to make a backup or move a design.</p>
+ <p id="status" role="status"></p>
+</section>
+<div class="ship-layout">
+ <div class="editor">
+  <details class="card" open><summary>Chassis and budget</summary><div class="detail-content fields">
+   <label class="field">Mech name<input id="name" maxlength="120"></label>
+   <label class="field">Chassis<select id="hull"></select></label>
+   <label class="field">Budget (cr, optional)<input id="budget" type="number" min="0" max="1000000000" step="1"></label>
+  </div></details>
+  <details class="card" open><summary>Install components</summary><div class="detail-content">
+   <div class="catalog"><label class="field">Category<select id="kind"><option>Fitting</option><option>Weapon</option><option>Defense</option></select></label>
+    <label class="field">Component<select id="part"></select></label><button id="add" class="button">Add component</button></div>
+   <p id="preview" class="hint"></p><div id="parts"></div>
+  </div></details>
+  <details class="card"><summary>Calculation and edit audit</summary><div id="audit" class="detail-content"></div></details>
+ </div>
+ <aside class="card live" aria-label="Live mech sheet" id="live"></aside>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><strong>Sector Workshop · Owl’s Nest</strong><p>Unofficial, non-commercial companion for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement. <a href="usage.html">Usage notice</a></p></div></footer>
+<dialog id="delete-dialog" aria-labelledby="delete-title"><div><h2 id="delete-title">Delete mech?</h2><p id="delete-copy"></p><div class="delete-actions"><button id="cancel-delete" type="button" class="button quiet" autofocus>Cancel</button><button id="confirm-delete" type="button" class="button danger">Delete this mech</button></div></div></dialog>
+<dialog id="rules" aria-labelledby="rule-title"><div><button id="close" class="button quiet" autofocus>Close</button><h2 id="rule-title"></h2><p id="rule-body"></p><p id="rule-ref" class="hint"></p></div></dialog>
+</body></html>

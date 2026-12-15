@@ -20,3 +20,8 @@ for (const [input,output] of [
  const text=read('ships/'+input).replaceAll("'./engine.mjs'","'./ships-engine.mjs'").replaceAll("'./data.mjs'","'./ships-data.mjs'").replaceAll("'./mods.mjs'","'./ships-mods.mjs'");
  fs.writeFileSync(path.join(hub,output),text.replaceAll("'./store.mjs'","'./ships-store.mjs'"));
 }
+
+for(const [input,output] of [['mechyard.html','mechyard.html'],['mechyard.mjs','mechyard.mjs'],['data.mjs','mechs-data.mjs'],['engine.mjs','mechs-engine.mjs'],['store.mjs','mechs-store.mjs']]){
+ const text=read('mechs/'+input).replaceAll("'./data.mjs'","'./mechs-data.mjs'").replaceAll("'./engine.mjs'","'./mechs-engine.mjs'").replaceAll("'./store.mjs'","'./mechs-store.mjs'");
+ fs.writeFileSync(path.join(hub,output),text);
+}
