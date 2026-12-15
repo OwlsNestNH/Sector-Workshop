@@ -123,7 +123,13 @@ function compute(s){
  const classes=archetypes(s.className),war=classes.includes('Warrior'),expert=classes.includes('Expert'),psi=classes.includes('Psychic');
  const ai=isAI(s),trans=isTrans(s),t=trans?s.trans:null,shellName=ai?s.ai.armature:t?.shell??'';
  const unit=ai&&has(D.armatures,shellName)?D.armatures[shellName]:trans&&has(D.startingShells,shellName)?D.startingShells[shellName]:null;
- const spend=ai&&s.ai.affinity&&unit?1:0,affinity=!!spend||trans&&t.affinity===shellName&&Boolean(unit);
+ // Affinity changes physical values, so compute its funding from mental values first.
+ const aiFunded=ai&&(()=>{
+  const score=i=>s.abilityMode==='rolled'&&s.base.slice(3).every(n=>n<14)&&s.boost===D.attrs[i]?14:s.base[i];
+  return 1+Math.max(mod(score(3)),mod(score(4)))+s.ai.node+
+    Number(isHero(s)&&s.className==='True AI')+Number(s.ai.backup==='Campaign excludes backups')>=1;
+ })();
+ const spend=aiFunded&&s.ai.affinity&&unit?1:0,affinity=!!spend||trans&&t.affinity===shellName&&Boolean(unit);
  const digital=trans&&shellName==='Digital',mes=mesAllowed(s),mechanical=ai||Boolean(unit?.mechanical);
  const physical=unit?[...(affinity&&unit.aff.stats?unit.aff.stats:unit.stats)]:null;
  if(trans&&physical&&shellName==='Nat'){
@@ -400,8 +406,8 @@ function compute(s){
   const field=(key,label,page,required=true,list=null)=>{
    const value=s.magic.text[key]??'';
    if(required&&(!value.trim()||list&&!list.includes(value)))warn('Space Magic',label,page);
-   if(value.trim())rule('Space Magic',label,value,page);
-   return {key,label,page,value,list};
+   if(value.trim()&&(!list||list.includes(value)))rule('Space Magic',label,value,page);
+   return {key,label,page,value:list&&!list.includes(value)?'':value,list};
   };
   for(const name of ['Arcanist','Magister','Adept'].filter(x=>classes.includes(x))){
    const page=spellPages[name],isAdept=name==='Adept',heroFull=standaloneHero&&full===name;
@@ -453,7 +459,7 @@ function compute(s){
   rule('True AI','Maximum Processing',core+' core + '+s.ai.node+' node + '+heroBonus+' Heroic + '+backupBonus+' no-backup bonus = '+max,'pp. 286–287');
   rule('True AI','Processing available',max+' maximum − '+spend+' Affinity = '+Math.max(0,remaining),'pp. 285–287');
   if(core+s.ai.node+heroBonus+backupBonus<0)rule('True AI','Processing floor','Capacity cannot be spent below zero.','p. 286');
-  if(remaining<0)warn('True AI','Affinity requires one available Processing point',aiPage);
+  if(s.ai.affinity&&!spend)warn('True AI','Affinity is inactive without an armature and one available Processing point',aiPage);
   rule('True AI','Core Routines',routines.join(' · ')||'Partial True AI has none at level one','pp. 287–288');
   if(s.ai.freeRoutine&&heroBonus&&routines.includes(s.ai.freeRoutine))rule('True AI','Free daily Routine',s.ai.freeRoutine,'p. 287');
   if(backup)rule('True AI','Backup core',backup+(s.ai.location?' · '+s.ai.location:''),aiPage);
@@ -663,7 +669,13 @@ function apply(original,a,at=new Date().toISOString()){
   if(!entry||a.value&&entry.list&&!entry.list.includes(a.value))throw Error('That arcane entry is not available.');
   const value=safeText(a.value,600).trim();
   if(value)s.magic.text[a.key]=value;else delete s.magic.text[a.key];
-  note(entry.label,entry.page);break;
+  const oldFree=s.magic.text['Magister-atwill'];
+  if(a.key.startsWith('Magister-spell-')&&oldFree&&
+     !compute(s).magicRows.flatMap(r=>r.fields).some(f=>f.key==='Magister-atwill'&&f.list.includes(oldFree))){
+   delete s.magic.text['Magister-atwill'];
+   note(entry.label+'; cleared the at-will spell that is no longer known',entry.page);
+  }else note(entry.label,entry.page);
+  break;
  }
  case 'MAGIC_FLAG':
   if(!hasMagic(s)||!['healing','adeptEffort'].includes(a.key)||typeof a.value!=='boolean')throw Error('Invalid arcane option.');
@@ -716,6 +728,9 @@ function apply(original,a,at=new Date().toISOString()){
  case 'IMPORT':
   note('Import character JSON','');break;
  default: throw Error('Unsupported operation.');
+ }
+ if(ai&&a.type!=='IMPORT'&&s.ai.affinity&&!compute(s).aiProfile.spend){
+  s.ai.affinity=false;action+='; released Affinity because one Processing was not available';
  }
  const {audit:oldAudit,...origFields}=before;const {audit,...newFields}=s;
  const changes=Object.keys(newFields).flatMap(key=>JSON.stringify(origFields[key])===JSON.stringify(newFields[key])?[]:[{field:key,before:origFields[key],after:newFields[key]}]);

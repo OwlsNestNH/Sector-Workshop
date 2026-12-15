@@ -25,3 +25,8 @@ for(const [input,output] of [['mechyard.html','mechyard.html'],['mechyard.mjs','
  const text=read('mechs/'+input).replaceAll("'./data.mjs'","'./mechs-data.mjs'").replaceAll("'./engine.mjs'","'./mechs-engine.mjs'").replaceAll("'./store.mjs'","'./mechs-store.mjs'");
  fs.writeFileSync(path.join(hub,output),text);
 }
+
+for(const [input,output] of [['societies.html','societies.html'],['societies.css','societies.css'],['societies.mjs','societies.mjs'],['data.mjs','societies-data.mjs'],['engine.mjs','societies-engine.mjs'],['store.mjs','societies-store.mjs']]){
+ const text=read('societies/'+input).replaceAll("'./data.mjs'","'./societies-data.mjs'").replaceAll("'./engine.mjs'","'./societies-engine.mjs'").replaceAll("'./store.mjs'","'./societies-store.mjs'");
+ fs.writeFileSync(path.join(hub,output),text);
+}

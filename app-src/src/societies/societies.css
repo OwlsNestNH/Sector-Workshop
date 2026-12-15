@@ -1,0 +1,14 @@
+#groups,.notes-stack{display:grid;gap:1rem}
+.notes-stack{min-width:0}
+.notes-stack section{padding-top:1rem}
+.notes-stack h2{margin:.2rem 0 .8rem}
+.full{flex-basis:100%!important}
+textarea{width:100%;min-height:5rem;resize:vertical;padding:.55rem;background:#121f2b;color:#edf8fb;border:1px solid #4c6975;border-radius:.45rem;font:inherit}
+.prompt{border-top:1px solid #425b64;padding:.75rem 0;display:grid;gap:.4rem}
+.prompt p{margin:0;overflow-wrap:anywhere}
+.prompt .controls{display:flex;align-items:end;gap:.5rem;flex-wrap:wrap}
+.prompt input[type=number]{max-width:5rem}
+.prompt label.lock{display:flex;align-items:center;gap:.3rem}
+.prompt input[type=checkbox]{min-height:auto}
+.notes-stack button{margin-top:.45rem}
+@media(max-width:850px){.notes-stack{grid-row:auto}}

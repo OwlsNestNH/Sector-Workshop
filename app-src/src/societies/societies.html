@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Society Builder Beta · Sector Workshop</title><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="shipyard.css"><link rel="stylesheet" href="societies.css"><script type="module" src="societies.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Site navigation"><a href="index.html#tools">Tool hub</a><a href="changelog.html#societies">Change log</a></nav></div></header>
+<main id="main" class="wrap">
+ <section class="intro"><p class="eyebrow">SECTOR WORKSHOP / DELUXE GM PREP</p><h1>Society Builder <span class="badge">Beta</span></h1><p>Give an existing world a local government, people with something to lose, and a reason for the crew to stop. Original prompts follow the four-part workflow in SWN Revised Deluxe, pp. 290–299.</p></section>
+ <section class="card workbench" aria-label="Manage societies">
+  <button id="new" class="button">New Society</button><button id="all" class="button quiet">Roll unlocked prompts</button>
+  <label class="field draft">Saved societies<select id="draft"></select></label>
+  <button id="export" class="button quiet">Export GM JSON</button><button id="import" class="button quiet">Import JSON</button>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <p class="hint">Saved in this browser. The GM export includes private notes. The separate player handout does not.</p><p id="status" role="status"></p>
+ </section>
+ <div class="ship-layout"><div class="editor">
+  <details class="card" open><summary>World and local situation</summary><div class="detail-content fields">
+   <label class="field">Society name<input id="name" maxlength="100" data-field="name"></label>
+   <label class="field">World or region<input id="world" maxlength="120" data-field="world"></label>
+   <label class="field full">What’s happening now?<textarea id="situation" data-field="situation" maxlength="700"></textarea></label>
+  </div></details>
+  <div id="groups"></div>
+  <details class="card"><summary>Dice and edit audit</summary><div class="detail-content" id="audit"></div></details>
+ </div><aside class="notes-stack">
+  <section class="card detail-content" aria-label="GM notes"><h2>GM notes</h2><div id="hook"></div><label class="field">Private twist or GM notes<textarea id="secret" data-field="secret" maxlength="2200"></textarea></label></section>
+  <section class="card detail-content" aria-label="Player handout"><h2>Player handout</h2><label class="field">What the players can know<textarea id="briefing" data-field="briefing" maxlength="2200"></textarea></label><p class="hint">Only the society name, world, and the text you put here are included.</p><button type="button" class="button quiet" id="player">Download player handout</button></section>
+ </aside></div>
+</main><footer class="foot"><div class="wrap">Unofficial SWN Revised companion. Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement. <a href="usage.html">Usage notice</a></div></footer>
+<dialog id="rules" aria-labelledby="rule-title"><button id="close" class="button quiet" autofocus>Close</button><h2 id="rule-title"></h2><p id="rule-text"></p></dialog>
+</body></html>
