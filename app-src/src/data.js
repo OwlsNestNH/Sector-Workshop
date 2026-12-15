@@ -141,6 +141,14 @@ const armatures={
  Sledge:{stats:[18,8,18],ac:15,hp:15,aff:{hp:25},page:257,description:'Heavy work shell with tools, stabilizers, and great lifting capacity.',affinity:'Effective STR modifier +3, stronger shell HP, and better breach capability.'},
  Synth:{stats:[12,12,12],ac:10,hp:0,aff:{stats:[14,14,12],hp:5},page:257,description:'Human-passing android body; no ordinary mechanical-shell social penalty.',affinity:'Improved Strength and Dexterity, plus 5 HP.'}
 };
+const organicShells={
+ Nat:{face:30,stats:[12,12,12],ac:10,hp:0,aff:{},page:254,description:'Baseline human shell. Give one physical attribute a starting score of 14.',affinity:'That attribute rises to 18; the other physical scores become 14.'},
+ Prime:{face:50,stats:[14,14,14],ac:12,hp:5,aff:{},page:254,description:'Improved human shell with built-in resilience and automatic stabilization except after devastating damage.',affinity:'Spend System Strain in play for temporary physical boosts.'},
+ Uplift:{face:50,stats:[14,14,14],ac:13,hp:0,aff:{hp:10},page:255,description:'Predator body with a natural weapon.',affinity:'One appropriate physical score rises to 18; Move 15 m and +10 HP.'}
+};
+const mechanicalFace={Angel:40,Box:20,Falcon:40,Jack:30,Omen:40,Sledge:30,Synth:30};
+const startingShells={...organicShells,...Object.fromEntries(Object.entries(armatures).map(([k,v])=>[k,{...v,mechanical:true,face:mechanicalFace[k]}]))};
+const unavailableShells={Mentem:60,Vision:60,Pontifex:70,Scourge:70,Terminus:100};
 const coreRoutines={
  'Query Data':'Spend Processing for the scene and use a Main Action to ask a question of a database you can access.',
  'Split Focus':'Commit Processing On Turn to fill several operational roles at once. At level one, one point lets you count as three operators; extra points multiply capacity. It does not create independent PCs.'
@@ -153,6 +161,6 @@ const source=Object.freeze({
  pages:'3–25, 29–43, 46–48, 61, 64–70 and 90',
  crossReferences:Object.freeze({tinker:'p. 90',punchFocus:'Unarmed Combatant'})
 });
-const api={attrs,attrNames,array,skills,combat,backgrounds,foci,psionics,catalog,packs,classes,source,armatures,coreRoutines};
+const api={attrs,attrNames,array,skills,combat,backgrounds,foci,psionics,catalog,packs,classes,source,armatures,coreRoutines,startingShells,unavailableShells};
 if(typeof module==='object'&&module.exports) module.exports=api;else root.SWNData=api;
 })(globalThis);

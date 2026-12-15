@@ -132,6 +132,11 @@ Object.assign(foci,{
  'War Caster':['Make a Physical save to keep casting after damage. Even on failure you retain the slot but lose the action.','You can finish a spell by accepting twice its level in damage; you finish even if the cost drops you to zero HP.']
 });
 const pages=[
+ [250,251,'Face and reputation','Face is tracked by polity. Reputation can provide a recurring spending allowance; that free allowance normally cannot be saved. It is distinct from any one-time starting Face.'],
+ [252,253,'Transhuman character creation','Build the original character, pick a polity and a reason you belong, then choose a starting shell worth at most 50 Face. A character who begins in their birth body gets 50 Face instead. Starting Affinity may be with another shell type.'],
+ [254,255,'Organic shells','A replacement body determines physical scores. Nat, Prime, and Uplift fit the standard starting cap. Shells over 50 Face are not standard starting options.'],
+ [258,258,'Digital shell','A digital shell lives on a host Net. It has no physical attributes or MES capability, and its HP has no physical Constitution adjustment.'],
+ [260,261,'Digital play','Physical gear and conventional combat do not apply. Program inventory is limited by Intelligence; handle digital actions at the table.'],
  [256,257,'Mechanical armatures','The shell supplies physical attributes and built-in abilities. Choose a body that can physically use the gear on your sheet. Affinity unlocks additional capabilities.'],
  [285,285,'Building a True AI PC','Choose or roll the mental scores, note its original purpose, and assign the fixed and free skills. Pick a mechanical armature, a class with True AI, and decide what happens to the backup core.'],
  [286,287,'Processing and recovery','Start from one plus the better INT or WIS modifier, then apply the best available node and any campaign or class bonuses. Keeping Affinity costs one Processing. A Partial True AI cannot use Routines at level one.'],

@@ -600,3 +600,52 @@ test('True AI Core Routines are full class only; optional Psychic uses WIS rathe
  assert.equal(E.compute(s).aiProfile.max,5);
  assert.equal(E.importState(s).className,'Psychic / True AI');
 });
+test('Transhuman opts into a separate path with the 50 Face starting cap and distinct Reputation',()=>{
+ const c=E.initial(),ai=E.initial(undefined,undefined,{trueAI:true,transhuman:true}),t=E.initial(undefined,undefined,{transhuman:true});
+ assert.equal(E.isTrans(c),false);assert.equal(E.isTrans(ai),false);
+ assert.equal(E.compute(t).transProfile.monthly,2);
+ assert.throws(()=>apply(t,{type:'TRANS_OPTION',key:'shell',value:'Mentem'}),/50 Face/);
+ let s=apply(t,{type:'TRANS_OPTION',key:'shell',value:'Birth body'});
+ s=apply(s,{type:'TRANS_OPTION',key:'affinity',value:'Scourge'});
+ s=apply(s,{type:'TRANS_OPTION',key:'polity',value:'Station council'});
+ assert.equal(E.compute(s).transProfile.faceBonus,50);
+ assert.equal(E.compute(s).transProfile.monthly,2);
+ assert.equal(E.importState(s).trans.affinity,'Scourge');
+ assert.deepEqual(E.compute(s).attrs,s.base);
+});
+test('shell stats leave birth scores intact and apply Nat, Prime, and Uplift perks',()=>{
+ let s=E.initial(undefined,undefined,{transhuman:true});
+ const set=(key,value)=>s=apply(s,{type:'TRANS_OPTION',key,value});
+ s=apply(s,{type:'HP',dice:[5]});
+ set('shell','Nat');set('physical','DEX');
+ let model=E.compute(s);
+ assert.deepEqual(model.attrs.slice(0,3),[14,18,14]);
+ assert.deepEqual(model.transProfile.birthAttrs,s.base);
+ set('shell','Prime');assert.equal(E.compute(s).hp,11);assert.equal(E.compute(s).ac,13);
+ set('shell','Uplift');set('affinity','Uplift');set('physical','STR');
+ model=E.compute(s);assert.equal(model.attrs[0],18);assert.equal(model.hp,16);
+ assert.ok(model.weapons.some(w=>w.displayName==='Natural weapon (Uplift)'));
+ for(const shell of Object.keys(D.startingShells)){set('shell',shell);assert.ok(E.importState(s));}
+});
+test('digital bodies suppress physical stats and psionics without losing equipment or training',()=>{
+ let s=E.initial(undefined,undefined,{transhuman:true});
+ s=apply(s,{type:'CLASS',value:'Psychic'});
+ s=apply(s,{type:'PICK',key:'psi0',value:'Telepathy'});
+ s=apply(s,{type:'HP',dice:[5]});
+ const set=(key,value)=>s=apply(s,{type:'TRANS_OPTION',key,value});
+ set('shell','Omen');
+ assert.equal(E.compute(s).effort,null);
+ set('mes',true);assert.ok(E.compute(s).effort>0);
+ s=apply(s,{type:'TRANS_GEAR',value:'Knife',qty:1});
+ assert.throws(()=>apply(s,{type:'TRANS_GEAR',value:'Shear Rifle',qty:1}),/allowed portable/);
+ assert.throws(()=>apply(s,{type:'CREDITS',dice:[6,6]}),/does not roll/);
+ set('shell','Digital');set('net','Habitat lab');
+ let m=E.compute(E.importState(s));
+ assert.equal(m.hp,5);assert.equal(m.ac,null);assert.equal(m.saves.Physical,null);
+ assert.equal(m.effort,null);assert.equal(m.psychic.Telepathy,0);
+ assert.equal(m.items.length,0);assert.equal(m.weapons.length,0);
+ assert.equal(m.transProfile.programLimit,Math.floor(s.base[3]/2));
+ set('shell','Birth body');m=E.compute(s);
+ assert.equal(m.items[0].name,'Knife');assert.ok(m.effort>0);
+ assert.equal(s.purchases[0].paid,0);
+});

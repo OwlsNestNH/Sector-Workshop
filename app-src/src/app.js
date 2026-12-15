@@ -172,6 +172,7 @@ function showRules(name,trigger){
   if(bySection[name])references.unshift(...bySection[name]);
  }
  if(E.isAI(s)&&['True AI','Attributes','Background','Class','Hit Points & Saves'].includes(name))references.unshift(['True AI character creation and starting class','pp. 285–288']);
+ if(name==='Transhuman')references.push(['Polity and Face','pp. 250–251'],['Starting body and Affinity','pp. 252–253'],['Shell profiles','pp. 254–258']);
  if(name==='Space Magic')references.push(['Magic, traditions and casting','pp. 266–271'],['Arcane focus prerequisites','pp. 272–273']);
  if(name==='Background'&&Object.prototype.hasOwnProperty.call(D.backgrounds,s.background)) references.unshift([s.background+' background table','p. '+D.backgrounds[s.background].page]);
  if(name==='Foci') for(const f of [...new Set(s.foci)]) if(Object.prototype.hasOwnProperty.call(D.foci,f))references.push([f,'p. '+D.foci[f][2]]);
@@ -266,11 +267,11 @@ function aiAttributeCards(){
 }
 function sectionAttributes(){
  if(E.isAI(s))return aiAttributeCards();
- const hasRoll=Boolean(s.attrDice||s.attrTotals),hero=E.isHero(s),sides=hero?18:14,source=hero?'p. 274':'p. 6';
+ const trans=E.isTrans(s),hasRoll=Boolean(s.attrDice||s.attrTotals),hero=E.isHero(s),sides=hero?18:14,source=hero?'p. 274':'p. 6';
  const rolls=hero?E.assignedTotals(s):null;
  const scores=D.attrs.map((a,i)=>'<div class="attr"><button type="button" class="attr-head" data-action="attribute-info" data-attr="'+a+'" aria-label="'+labels[a]+' skill pairings" title="'+labels[a]+' skill pairings"><span>'+a+'</span><span class="stat-info" aria-hidden="true">i</span></button>'+
   (s.abilityMode==='array'?sel('attr:'+i,s.base[i],E.arrayFor(s),null,'aria-label="'+labels[a]+'"'):rolls?sel('hero-attr:'+i,s.attrOrder[i],rolls.map((v,k)=>[k,'Roll '+(k+1)+': '+v]),null,'aria-label="'+labels[a]+' assigned roll"'):'<span class="big">'+(hasRoll?m.attrs[i]:'—')+'</span>')+
-  '<small>'+(s.abilityMode==='rolled'&&!hasRoll?'—':E.sig(m.mods[a]))+(m.attrs[i]!==s.base[i]?' · final '+m.attrs[i]:'')+'</small></div>').join('');
+  '<small>'+(s.abilityMode==='rolled'&&!hasRoll?'—':E.sig(m.mods[a]))+(trans&&m.transProfile.digital&&i<3?' · no physical body':m.attrs[i]!==s.base[i]?' · '+(trans&&i<3&&m.transProfile.unit?'shell ':'final ')+m.attrs[i]:'')+'</small></div>').join('');
  const detail=s.abilityMode==='array'?help('Choose a score to swap it with the attribute holding that number. Modifiers reflect any Growth bonuses.',source):
   hero?help('Roll six groups of 4d6, keep the highest three in each, then assign any roll to any attribute. If none is 18, you may replace one score with 18 before Growth.',source):help('Roll STR, DEX, CON, INT, WIS, and CHA in order. After rolling, you may replace one score with 14 before applying Growth.','pp. 4, 6');
  const physical=memory.dice==='manual';
@@ -278,9 +279,9 @@ function sectionAttributes(){
   button(physical?'Enter die faces':hasRoll?'Roll attributes again':'Roll attributes','attr-dice',{primary:!hasRoll})+
   (physical?button('Enter six totals','attr-totals'):'')+
   (hasRoll&&(!hero||!s.base.includes(18))?selectLabel('Optional replacement','boost',s.boost,D.attrs.map(k=>[k,labels[k]+' '+s.base[D.attrs.indexOf(k)]+' → '+sides]),'Keep all original scores'):'')+'</div>':'';
- const grow=m.attrs.some((v,i)=>v!==s.base[i])?'<div class="ruleline">Final scores: '+D.attrs.map((k,i)=>k+' '+m.attrs[i]).join(' · ')+'</div>':'';
+ const grow=!m.transProfile?.digital&&m.attrs.some((v,i)=>v!==s.base[i])?'<div class="ruleline">Final scores: '+D.attrs.map((k,i)=>k+' '+m.attrs[i]).join(' · ')+'</div>':'';
  return section('Attributes',s.abilityMode==='array'?(hero?'Heroic array':'Standard array'):s.attrTotals?'Physical dice · totals entered':s.attrDice?(hero?'4d6 · keep three':'3d6 · rolled'):'Roll pending',
- selectLabel('Attribute method','ability',s.abilityMode,[['array',hero?'Assign Heroic array':pretty.array],['rolled',hero?'Roll 4d6, keep three, then assign':pretty.rolled]],null)+detail+'<div class="attrs">'+scores+'</div>'+controls+grow);
+ (trans?help('Keep the original birth scores here. The selected body determines your active physical scores.','pp. 252–253'):'')+selectLabel('Attribute method','ability',s.abilityMode,[['array',hero?'Assign Heroic array':pretty.array],['rolled',hero?'Roll 4d6, keep three, then assign':pretty.rolled]],null)+detail+'<div class="attrs">'+scores+'</div>'+controls+grow);
 }
 function renderLearning(grid){
  const free=grid.freeSkill;
@@ -384,7 +385,7 @@ function equipmentRows(print=false){
       '</td><td>'+x.load+'</td>'+(!print&&s.equipmentMode==='buy'?'<td>'+button('Remove','remove',{extra:'data-id="'+h(x.id)+'" aria-label="Remove '+h(x.name)+'"'})+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
 }
 function shopOptions(){
- return Object.values(D.catalog).filter(x=>x.name!=='Unarmed'&&x.name!=='Field Gear (custom)'&&(gearCategory==='all'||x.kind===gearCategory||(gearCategory==='armor'&&x.kind==='shield'))).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>[x.name,x.name+' · '+fmt(x.cost)+' cr']);
+ return Object.values(D.catalog).filter(x=>(!E.isTrans(s)||E.transGear(x))&&x.name!=='Unarmed'&&x.name!=='Field Gear (custom)'&&(gearCategory==='all'||x.kind===gearCategory||(gearCategory==='armor'&&x.kind==='shield'))).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>[x.name,x.name+(E.isTrans(s)?'': ' · '+fmt(x.cost)+' cr')]);
 }
 function magicCards(print=false){
  if(!E.hasMagic(s))return '';
@@ -420,14 +421,46 @@ function trueAICards(print=false){
   (['Stored','Installed'].includes(a.backup)?'<label>Backup core location<input data-field="ai:location" maxlength="650" value="'+h(a.location)+'"></label>':'')+
   help('A disabled armature needs mechanical repair, not ordinary healing. Only equip gear it can use; conventional armor and shields are not auto-equipped.','pp. 285–287'));
 }
-const optRules=()=>[E.isAI(s)?'True AI, Deluxe, pp. 285–289':'',E.isHero(s)?'Heroic Characters, Deluxe, pp. 274–279':'',E.hasMagic(s)?'Space Magic, Deluxe, pp. 266–273':''].filter(Boolean).join('; ');
+function transCards(print=false){
+ if(!E.isTrans(s))return '';
+ const t=s.trans,r=m.transProfile,unit=r.unit,types=['Birth body',...Object.keys(D.startingShells),'Digital'];
+ const label=k=>k==='Birth body'?'Birth body · +50 starting Face':k==='Digital'?'Digital · up to 10 Face':k+' · '+D.startingShells[k].face+' Face';
+ const fmtBody=unit?h(t.shell)+' · '+unit.face+' Face':h(t.shell||'Not selected');
+ const birth=r.birthAttrs.slice(0,3).map((x,i)=>D.attrs[i]+' '+x).join(' · ');
+ const totals='<p class="ruleline"><strong>Face:</strong> '+r.faceBonus+' one-time starting bonus · '+r.monthly+' per month from reputation '+cited('pp. 250–253')+'</p>';
+ const traits=unit?'<p>'+h(unit.description)+(r.affinity?' '+h(unit.affinity):'')+' '+cited('p. '+unit.page)+'</p>':'';
+ const psiNote='<p class="small">'+(r.mes?'MES-capable body.':'Not MES-rated; learned psychic abilities remain recorded but cannot be used.')+' '+cited('p. 252')+'</p>';
+ const shellBasics=traits+(r.mechanical?'<p class="small">Visible mechanical bodies normally take −1 on CHA checks other than intimidation. Synths are exempt. '+cited('pp. 256–257')+'</p>':'')+psiNote;
+ const netNote=r.digital?'<p class="small">No physical scores or carried gear. Up to '+r.programLimit+' carried programs from INT. '+cited('pp. 258, 261')+'</p>':'';
+ const field=(key,label)=>'<label>'+h(label)+'<input maxlength="650" data-field="trans:'+h(key)+'" value="'+h(t[key])+'"></label>';
+ const textArea=(key,label)=>'<label>'+h(label)+'<textarea maxlength="650" data-field="trans:'+h(key)+'">'+h(t[key])+'</textarea></label>';
+ if(print)return '<div class="desk"><h2>Transhuman</h2><p><strong>Polity:</strong> '+h(t.polity||'—')+' · '+h(t.rank)+'</p><p><strong>Reason for belonging:</strong> '+h(t.ideals||'—')+'</p>'+
+ '<p><strong>Starting body:</strong> '+fmtBody+' · <strong>Affinity:</strong> '+h(t.affinity||'—')+'</p><p class="small">Recorded birth scores: '+h(birth)+'</p>'+shellBasics+totals+netNote+
+ (r.digital?'<p><strong>Host Net:</strong> '+h(t.net||'—')+'</p>'+(t.programs?'<p class="sheet-note"><strong>Programs:</strong> '+h(t.programs)+'</p>':''):'')+
+ (t.backup?'<p><strong>Backup plan:</strong> '+h(t.backup)+'</p>':'')+'</div>';
+ return section('Transhuman',t.shell||'Polity, starting body, and Affinity',
+  '<div class="form-grid">'+field('polity','Starting polity')+selectLabel('Reputation rank','trans:rank',t.rank,Object.keys(E.affiliations),null)+'</div>'+
+  textArea('ideals','Why do its ideals matter to you?')+
+  '<div class="form-grid">'+selectLabel('Starting body','trans:shell',t.shell,types.map(k=>[k,label(k)]))+
+  selectLabel('Starting Affinity','trans:affinity',t.affinity,[...types,...Object.keys(D.unavailableShells)])+'</div>'+
+  help('The starting replacement shell is provided during creation, up to 50 Face. Higher-cost types can be recorded as prior familiarity, not chosen as the starting body.','p. 253')+
+  ((t.shell==='Nat'||t.shell==='Uplift'&&r.affinity)?selectLabel('Favored shell attribute','trans:physical',t.physical,D.attrs.slice(0,3)):'' )+
+  (r.mechanical?'<label class="gm-checkbox"><input type="checkbox" data-field="trans-flag:mes" '+(t.mes?'checked':'')+'> GM approved this mechanical body as MES-rated</label>':'')+
+  shellBasics+totals+netNote+(r.digital?field('net','Host Net or computing home')+textArea('programs','GM-approved programs and notes'):'')+
+  field('backup','Soulstone or backup plan'));
+}
+const optRules=()=>[E.isTrans(s)?'Transhuman, Deluxe, pp. 248–265':'',E.isAI(s)?'True AI, Deluxe, pp. 285–289':'',E.isHero(s)?'Heroic Characters, Deluxe, pp. 274–279':'',E.hasMagic(s)?'Space Magic, Deluxe, pp. 266–273':''].filter(Boolean).join('; ');
 function sectionGear(){
+ const trans=E.isTrans(s);
+ if(m.transProfile?.digital)return section('Equipment','Digital body',help('Physical equipment stays stored while you are in a digital body. Record programs in the Transhuman section.','pp. 258, 261'));
  const mode=selectLabel('Starting equipment','gear-mode',s.equipmentMode,[['pack','Select a package'],['buy','Roll credits and shop']],null);
- const buy='<div class="control-row">'+button(s.creditsDice?'Roll credits again':'Roll starting credits','credits',{primary:!s.creditsDice})+(s.creditsDice?'<span class="money">'+fmt(m.cash)+' credits left</span>':'')+'</div>'+
-  '<div class="control-row"><label>Category<select id="gear-filter">'+opts([['all','All gear'],['weapon','Weapons'],['armor','Armor & shields'],['gear','Supplies']],gearCategory,null)+'</select></label><label>Catalog item<select id="gear-item">'+opts(shopOptions(),'')+'</select></label><label style="max-width:100px">Qty<input id="gear-qty" type="number" value="1" min="1" max="1000" step="1"></label>'+button('Item details','catalog-details',{extra:'id="catalog-details" disabled'})+button('Buy item','buy')+'</div>';
+ const buy=(trans?'':'<div class="control-row">'+button(s.creditsDice?'Roll credits again':'Roll starting credits','credits',{primary:!s.creditsDice})+(s.creditsDice?'<span class="money">'+fmt(m.cash)+' credits left</span>':'')+'</div>')+
+  '<div class="control-row"><label>Category<select id="gear-filter">'+opts([['all','All gear'],['weapon','Weapons'],['armor','Armor & shields'],['gear','Supplies']],gearCategory,null)+'</select></label><label>Catalog item<select id="gear-item">'+opts(shopOptions(),'')+'</select></label><label style="max-width:100px">Qty<input id="gear-qty" type="number" value="1" min="1" max="1000" step="1"></label>'+button('Item details','catalog-details',{extra:'id="catalog-details" disabled'})+button(trans?'Add approved item':'Buy item','buy')+'</div>';
  const armor=m.items.filter(i=>i.kind==='armor'),shield=m.items.filter(i=>i.kind==='shield');
  const eq=armor.length||shield.length?'<div class="form-grid">'+(armor.length?selectLabel('Wear armor','equip:armor',s.armor,[['auto','Best carried armor'],['none','None'],...armor.map(x=>[x.id,x.name+' · AC '+x.ac+(x.place==='Not carried'?' · take and equip':'')])],null):'')+(shield.length?selectLabel('Use shield','equip:shield',s.shield,[['auto','Best carried shield'],['none','None'],...shield.map(x=>[x.id,x.name+' · base '+x.ac+(x.place==='Not carried'?' · take and equip':'')])],null):'')+'</div>':'';
  const grenade=m.weapons.some(x=>x.name==='Grenade')?selectLabel('Grenade attack skill','grenade-skill',s.grenadeSkill??'Shoot',['Shoot','Exert'],null):'';
+ if(trans)return section('Equipment','Approved portable gear',help('Add approved portable equipment up to TL4. No credit roll. Check your body’s fit and what you can plausibly carry or store.','p. 253')+buy+eq+grenade+equipmentRows()+
+ '<p class="small">Readied '+m.enc.Ready+'/'+m.enc.readyLimit+' · Stowed '+m.enc.Stowed+'/'+m.enc.stowLimit+'</p>');
  return section('Equipment',m.start===null?'Pack or 2d6 × 100':fmt(m.cash)+' cr · AC '+m.ac,mode+
   help('Take one standard package and its included cash, or roll 2d6 × 100 credits and buy gear. The two methods do not stack.','pp. 24–25')+
   (s.equipmentMode==='pack'?selectLabel('Equipment package','pack',s.pack,Object.keys(D.packs)):buy)+eq+grenade+equipmentRows()+
@@ -436,16 +469,16 @@ function sectionGear(){
 function sectionHP(){
  if(E.isHero(s)){
   const calc=m.trace.find(x=>x.label==='Maximum HP');
-  return section('Hit Points & Saves',m.hp===null?'Choose a Heroic class':m.hp+' HP · '+m.saves.Physical+'/'+m.saves.Evasion+'/'+m.saves.Mental,
+  return section('Hit Points & Saves',m.hp===null?'Choose a Heroic class':m.hp+' HP · '+(m.saves.Physical??'—')+'/'+(m.saves.Evasion??'—')+'/'+m.saves.Mental,
    help('Heroic starting HP is calculated, not rolled. The Die Hard focus bonus is added after the class and CON calculation.','p. 274')+
    (calc?'<p class="ruleline">'+h(calc.value)+'</p>':'')+
-   '<p>Physical <strong>'+m.saves.Physical+'</strong> · Evasion <strong>'+m.saves.Evasion+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
+   '<p>Physical <strong>'+(m.saves.Physical??'—')+'</strong> · Evasion <strong>'+(m.saves.Evasion??'—')+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
  }
- return section('Hit Points & Saves',m.hp===null?'HP roll pending':m.hp+' HP · '+m.saves.Physical+'/'+m.saves.Evasion+'/'+m.saves.Mental,
+ return section('Hit Points & Saves',m.hp===null?'HP roll pending':m.hp+' HP · '+(m.saves.Physical??'—')+'/'+(m.saves.Evasion??'—')+'/'+m.saves.Mental,
  help('Starting HP uses 1d6 and your Constitution modifier, with the minimum applied before class and focus bonuses. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
  actions(button(m.hp===null?'Roll hit points':'Roll hit points again','hp',{primary:m.hp===null}))+
- (m.hp===null?'':'<p class="ruleline">d6: '+s.hpDie+' · CON '+E.sig(m.mods.CON)+' · '+m.hp+' maximum HP</p>')+
- '<p>Physical <strong>'+m.saves.Physical+'</strong> · Evasion <strong>'+m.saves.Evasion+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
+ (m.hp===null?'':'<p class="ruleline">'+h(m.trace.find(x=>x.label==='Maximum HP')?.value??'')+' maximum HP</p>')+
+ '<p>Physical <strong>'+(m.saves.Physical??'—')+'</strong> · Evasion <strong>'+(m.saves.Evasion??'—')+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
 }
 const statHelp={
  hp:['Hit points','Maximum hit points',['Maximum HP'],'pp. 17–18, 24, 51',
@@ -478,6 +511,9 @@ function statValues(){
 function showStatHelp(key,trigger){
  if(!Object.prototype.hasOwnProperty.call(statHelp,key))return;
  let [,title,calcLabels,pages,meaning,pending]=statHelp[key];const value=statValues()[key];
+ if(m.transProfile?.digital&&['ac','evasion','physical','strain'].includes(key)){pages='pp. 258, 260';meaning='A digital shell has no physical body. Resolve its digital actions and damage at the table.';pending='Not applicable in this shell.';}
+ if(key==='credits'&&E.isTrans(s)){pages='pp. 250–253';meaning='Transhuman starting gear is approved separately. See your polity’s Face allowance in the Transhuman section.';pending='No starting credit roll in this mode.';}
+ if(key==='effort'&&m.transProfile&&!m.transProfile.mes){pages='p. 252';meaning='The active shell is not rated for psychic abilities.';pending='Use a MES-rated shell to regain access.';}
  if(key==='hp'&&E.isAI(s)){pages='pp. 256–257, 285, 287';meaning='At zero HP an armature stops working. Use mechanical repair; core survival depends on the kind of damage and whether self-destruct is enabled.';pending='Record starting HP to complete the armature’s maximum.';}
  else if(key==='hp'&&E.isHero(s)){pages='pp. 274, 277';meaning='Heroic starting HP is calculated from the maximum class roll and Constitution. A survivable injury at zero HP normally auto-stabilizes a Heroic PC.';pending='Choose a Heroic class to calculate HP.'}
  const calculation=m.trace.find(entry=>calcLabels.includes(entry.label));
@@ -525,18 +561,18 @@ function audit(){
 }
 function weaponRows(){
  return '<div class="table-scroll"><table><thead><tr><th>Weapon</th><th>Attack</th><th>Damage</th><th>Shock</th><th>Range / magazine</th></tr></thead><tbody>'+
- m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.name,'topic-name')+(w.integral?' <small>Integral</small>':'')+(w.page?' <span class="item-ref">'+cited('p. '+w.page,'gear',w.name)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
+ m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.displayName??w.name,'topic-name')+(w.integral?' <small>Integral</small>':'')+(w.page?' <span class="item-ref">'+cited('p. '+w.page,'gear',w.name)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function sheet(){
  return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+(optRules()?' + '+h(optRules()):'')+'</p>'+
     actions(button('Print / Save PDF','print',{primary:true})+button('Export JSON','export')+button('Import JSON','import'))+
     (m.checks.some(c=>c.kind==='required')?'<p class="warning">Draft: some required choices are still open.</p>':'')+
     '<p class="sheet-info"><span><strong>Homeworld:</strong> '+h(s.identity.homeworld||'—')+'</span><span><strong>Languages:</strong> '+h(s.identity.languages||'—')+'</span></p><p><strong>Goal:</strong> '+h(s.identity.goal||'—')+'</p>'+summaryStats()+
-    '<div class="chips sheet-attributes" aria-label="Attributes and skill pairings">'+D.attrs.map((k,i)=>
+    '<div class="chips sheet-attributes" aria-label="Attributes and skill pairings">'+D.attrs.map((k,i)=>m.transProfile?.digital&&i<3?'<span class="chip">'+k+' —</span>':
     '<button type="button" class="chip attr-chip" data-action="attribute-info" data-attr="'+k+'" aria-label="'+labels[k]+' '+m.attrs[i]+', '+E.sig(m.mods[k])+' modifier; skill pairings" title="'+labels[k]+' skill pairings">'+k+' '+m.attrs[i]+' ('+E.sig(m.mods[k])+')</button>').join('')+'</div></div>'+
     '<div class="desk"><h2>Skills & Foci</h2>'+skillChips(m.skills)+focusChips()+psiChips()+
     showFray()+m.classNotes.map(n=>'<p class="small">'+h(n)+'</p>').join('')+(m.focus['Unique Gift']?'<p><strong>Unique Gift:</strong> '+h(s.picks.gift)+'</p>':'')+'</div>'+
-    trueAICards(true)+magicCards(true)+'<div class="desk"><h2>Combat & Equipment</h2>'+(E.isHero(s)?help('Heroic damage and healing use the conversion on p. 276. Ignore Shock; a survivable injury at zero HP normally auto-stabilizes. Vehicle and ship damage is handled separately.','pp. 276–277'):'')+weaponRows()+equipmentRows(true)+'</div>'+
+    trueAICards(true)+transCards(true)+magicCards(true)+'<div class="desk"><h2>Combat & Equipment</h2>'+(E.isHero(s)?help('Heroic damage and healing use the conversion on p. 276. Ignore Shock; a survivable injury at zero HP normally auto-stabilizes. Vehicle and ship damage is handled separately.','pp. 276–277'):'')+(m.transProfile?.digital?help('Digital shell: no physical weapon or gear loadout.','pp. 258, 260–261'):weaponRows()+equipmentRows(true))+'</div>'+
     (s.identity.notes?'<div class="desk"><h2>Notes</h2><p class="sheet-note">'+h(s.identity.notes)+'</p></div>':'');
 }
 function render(full=true){
@@ -544,9 +580,10 @@ function render(full=true){
  $('#heroic-mode').checked=E.isHero(s);
  $('#space-magic').checked=E.hasMagic(s);
  if($('#true-ai'))$('#true-ai').checked=E.isAI(s);
- $('#gm-rules-mode').textContent='· '+(E.isHero(s)?'Heroic':'Core')+(E.hasMagic(s)?' + Space Magic':'')+(E.isAI(s)?' + True AI':'');
+ if($('#transhuman-mode'))$('#transhuman-mode').checked=E.isTrans(s);
+ $('#gm-rules-mode').textContent='· '+(E.isHero(s)?'Heroic':'Core')+(E.hasMagic(s)?' + Space Magic':'')+(E.isAI(s)?' + True AI':'')+(E.isTrans(s)?' + Transhuman':'');
  $('#rules-reference').textContent='Rules reference: '+D.source.label+(optRules()?' + '+optRules():'');
- if(full)$('#sections').innerHTML=[sectionIdentity(),sectionAttributes(),sectionBackground(),sectionClass(),sectionFoci(),sectionTraining(),magicCards(),trueAICards(),sectionGear(),sectionHP()].join('');
+ if(full)$('#sections').innerHTML=[sectionIdentity(),sectionAttributes(),sectionBackground(),sectionClass(),sectionFoci(),sectionTraining(),magicCards(),trueAICards(),transCards(),sectionGear(),sectionHP()].join('');
  renderDraftPicker();
  $('#audit-count').textContent=s.audit.length;
  for(const b of $$('[data-dice]'))b.setAttribute('aria-pressed',String(b.dataset.dice===(memory.dice??'digital')));
@@ -606,11 +643,11 @@ document.addEventListener('toggle',ev=>{
 document.addEventListener('change',ev=>{
  const n=ev.target, field=n.dataset.field,v=n.value;
  if(n.id==='draft-select'){sampleDraft(v);return;}
- if(['heroic-mode','space-magic','true-ai'].includes(n.id)){
-  const heroic=$('#heroic-mode').checked,spaceMagic=$('#space-magic').checked,trueAI=$('#true-ai').checked;
-  if(heroic===E.isHero(s)&&spaceMagic===E.hasMagic(s)&&trueAI===E.isAI(s))return;
-  openDraft(E.initial(undefined,undefined,{heroic,spaceMagic,trueAI}));$('#gm-options').open=true;
-  status('New '+(heroic?'Heroic':'Core')+(spaceMagic?' + Space Magic':'')+(trueAI?' + True AI':'')+' draft started. Your previous draft was kept.');return;
+ if(['heroic-mode','space-magic','true-ai','transhuman-mode'].includes(n.id)){
+  const heroic=$('#heroic-mode').checked,spaceMagic=$('#space-magic').checked,trueAI=$('#true-ai').checked&&!(n.id==='transhuman-mode'&&n.checked),transhuman=($('#transhuman-mode')?.checked??false)&&!(n.id==='true-ai'&&n.checked);
+  if(heroic===E.isHero(s)&&spaceMagic===E.hasMagic(s)&&trueAI===E.isAI(s)&&transhuman===E.isTrans(s))return;
+  openDraft(E.initial(undefined,undefined,{heroic,spaceMagic,trueAI,transhuman}));$('#gm-options').open=true;
+  status('New '+(heroic?'Heroic':'Core')+(spaceMagic?' + Space Magic':'')+(trueAI?' + True AI':'')+(transhuman?' + Transhuman':'')+' draft started. Your previous draft was kept.');return;
  }
  if(n.id==='gear-filter'){gearCategory=v;$('#gear-item').innerHTML=opts(shopOptions(),'');$('#catalog-details').disabled=true;return;}
  if(n.id==='gear-item'){$('#catalog-details').disabled=!v;return;}
@@ -627,6 +664,8 @@ document.addEventListener('change',ev=>{
  if(field.startsWith('identity:')){action={type:'IDENTITY',key:field.split(':')[1],value:v};redraw=false;}
  else if(field.startsWith('hero-attr:'))action={type:'ASSIGN_HERO_ROLL',index:+field.split(':')[1],value:+v};
  else if(field.startsWith('attr:'))action={type:'ASSIGN',index:+field.split(':')[1],value:+v};
+ else if(field.startsWith('trans:'))action={type:'TRANS_OPTION',key:field.split(':')[1],value:v};
+ else if(field.startsWith('trans-flag:'))action={type:'TRANS_OPTION',key:field.split(':')[1],value:n.checked};
  else if(field.startsWith('ai:')){const key=field.split(':')[1];action={type:'AI_OPTION',key,value:key==='node'?+v:v};}
  else if(field.startsWith('ai-flag:'))action={type:'AI_OPTION',key:field.split(':')[1],value:n.checked};
  else if(field.startsWith('magic:'))action={type:'MAGIC_TEXT',key:field.split(':')[1],value:v};
@@ -684,7 +723,7 @@ document.addEventListener('click',ev=>{
   runRoll('Starting credits',[{count:2,sides:6,label:'Starting credits'}],{type:'CREDITS'},()=> 'Starting credits: '+fmt(m.start)+'.');break;
  case 'buy':{const v=$('#gear-item')?.value,q=Number($('#gear-qty')?.value);
   if(!v){status('Choose a catalog item first.',true);break;}
-  if(record({type:'BUY',value:v,qty:q})){status('Added '+q+' × '+v+'.');$('#gear-item').value=v;$('#catalog-details').disabled=false;}
+  if(record({type:E.isTrans(s)?'TRANS_GEAR':'BUY',value:v,qty:q})){status('Added '+q+' × '+v+'.');$('#gear-item').value=v;$('#catalog-details').disabled=false;}
   break;}
  case 'remove':record({type:'REMOVE',id:b.dataset.id});break;
  case 'view-audit':showView('audit');$('#tab-audit').focus();break;

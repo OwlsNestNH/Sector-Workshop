@@ -11,6 +11,12 @@ const heroNames=['Expert','Psychic','Warrior'];
 const heroicClasses=[...heroNames,'Expert / Psychic / Warrior',...heroNames.flatMap(full=>heroNames.filter(p=>p!==full).map(part=>full+' + Partial '+part))];
 const isHero=s=>s.rulesMode==='heroic';
 const isAI=s=>s.trueAI===true;
+const isTrans=s=>s.transhuman===true;
+const transPage='p. 253',shellPages='pp. 252–258';
+const affiliations={'Low-level member':2,'Mid-level member':10,'High-level member':50,'Leadership':500};
+const habitatShells=['Birth body',...Object.keys(D.startingShells),'Digital'];
+const transGear=x=>x&&x.name!=='Unarmed'&&x.name!=='Field Gear (custom)'&&(x.tl==null||x.tl<=4)&&x.kind!=='cyberware';
+const mesAllowed=s=>!isTrans(s)||s.trans.shell!=='Digital'&&(!D.startingShells[s.trans.shell]?.mechanical||s.trans.mes);
 const aiPage='p. 285',aiRules='pp. 285–288';
 const aiArray=[10,10,10,14,12,9];
 const arrayFor=s=>isAI(s)?aiArray:isHero(s)?heroicArray:D.array;
@@ -69,20 +75,21 @@ const pages={
  psionics:'pp. 29–43',hp:'pp. 5, 17–18, 24',equipment:'pp. 24–25, 61, 64–70'
 };
 function initial(id=uid(),at=new Date().toISOString(),options={}){
- const ai=options.trueAI===true,magic=options.spaceMagic===true,hero=options.heroic===true,base=ai?aiArray:hero?heroicArray:D.array;
- return {version:1,id,createdAt:at,...(ai?{trueAI:true,ai:{armature:'',affinity:false,selfDestruct:false,allowPsychic:false,backup:'',location:'',purpose:'',node:0,freeRoutine:'',dice:null,totals:null}}:{}),...(magic?{spaceMagic:true,magic:{healing:false,adeptEffort:false,text:{}}}:{}),...(hero?{rulesMode:'heroic',attrOrder:[0,1,2,3,4,5]}:{}),identity:{name:'',goal:'',homeworld:'',languages:'Common',notes:''},
+ const ai=options.trueAI===true,trans=!ai&&options.transhuman===true,magic=options.spaceMagic===true,hero=options.heroic===true,base=ai?aiArray:hero?heroicArray:D.array;
+ return {version:1,id,createdAt:at,...(trans?{transhuman:true,trans:{polity:'',ideals:'',rank:'Low-level member',shell:'',affinity:'',physical:'',mes:false,net:'',backup:'',programs:''}}:{}),...(ai?{trueAI:true,ai:{armature:'',affinity:false,selfDestruct:false,allowPsychic:false,backup:'',location:'',purpose:'',node:0,freeRoutine:'',dice:null,totals:null}}:{}),...(magic?{spaceMagic:true,magic:{healing:false,adeptEffort:false,text:{}}}:{}),...(hero?{rulesMode:'heroic',attrOrder:[0,1,2,3,4,5]}:{}),identity:{name:'',goal:'',homeworld:'',languages:'Common',notes:''},
  abilityMode:'array',base:[...base],attrDice:null,attrTotals:null,boost:'',background:'',backgroundMode:'quick',rolls:[null,null,null],
- className:ai?'True AI':'',picks:{},foci:['','',''],equipmentMode:'pack',pack:'',creditsDice:null,purchases:[],
- placements:{},armor:'auto',shield:'auto',grenadeSkill:'Shoot',hpDie:null,audit:[{at,action:'New character'+(hero?' · Heroic Characters':'')+(magic?' · Space Magic':'')+(ai?' · True AI':''),source:[hero?heroicPage:'',magic?'pp. 266–273':'',ai?aiRules:''].filter(Boolean).join(', '),changes:[...(hero?[{field:'rulesMode',before:'core',after:'heroic'}]:[]),...(magic?[{field:'spaceMagic',before:false,after:true}]:[]),...(ai?[{field:'trueAI',before:false,after:true}]:[])],dice:null}]};
+ className:ai?'True AI':'',picks:{},foci:['','',''],equipmentMode:trans?'buy':'pack',pack:'',creditsDice:null,purchases:[],
+ placements:{},armor:'auto',shield:'auto',grenadeSkill:'Shoot',hpDie:null,audit:[{at,action:'New character'+(hero?' · Heroic Characters':'')+(magic?' · Space Magic':'')+(ai?' · True AI':'')+(trans?' · Transhuman':''),source:[hero?heroicPage:'',magic?'pp. 266–273':'',ai?aiRules:'',trans?transPage:''].filter(Boolean).join(', '),changes:[...(hero?[{field:'rulesMode',before:'core',after:'heroic'}]:[]),...(magic?[{field:'spaceMagic',before:false,after:true}]:[]),...(ai?[{field:'trueAI',before:false,after:true}]:[]),...(trans?[{field:'transhuman',before:false,after:true}]:[])],dice:null}]};
 }
 function dices(v,count,sides){
  if(!Array.isArray(v)||v.length!==count||v.some(n=>!integer(n,1,sides)))throw Error('Enter '+count+' separate d'+sides+' result'+(count===1?'':'s')+'.');
  return [...v];
 }
 function gear(s){
- const pack=s.equipmentMode==='pack'&&has(D.packs,s.pack)?D.packs[s.pack]:null;
- const rows=s.equipmentMode==='pack'?(pack?.slice(1)??[]).map((a,i)=>({id:'pack-'+i,name:Array.isArray(a)?a[0]:a,qty:Array.isArray(a)?a[1]:1,paid:0})) : s.purchases;
- const start=pack?pack[0]:s.equipmentMode==='buy'&&s.creditsDice?100*sum(s.creditsDice):null;
+ const trans=isTrans(s),digital=trans&&s.trans.shell==='Digital';
+ const pack=!trans&&s.equipmentMode==='pack'&&has(D.packs,s.pack)?D.packs[s.pack]:null;
+ const rows=digital?[]:s.equipmentMode==='pack'?(pack?.slice(1)??[]).map((a,i)=>({id:'pack-'+i,name:Array.isArray(a)?a[0]:a,qty:Array.isArray(a)?a[1]:1,paid:0})) : s.purchases;
+ const start=trans?null:pack?pack[0]:s.equipmentMode==='buy'&&s.creditsDice?100*sum(s.creditsDice):null;
  const owned=rows.map(r=>({...D.catalog[r.name],...r})).filter(r=>r.kind);
  return {owned,start,spent:sum(owned.map(x=>x.paid)),pack};
 }
@@ -114,11 +121,20 @@ function compute(s){
  const backgroundRolls=[null,null,null];
  const hero=isHero(s), full=s.className.includes(' + Partial ')?s.className.split(' + Partial ')[0]:allRoles.includes(s.className)?s.className:null, standaloneHero=hero&&s.className===full, fullPsi=full==='Psychic';
  const classes=archetypes(s.className),war=classes.includes('Warrior'),expert=classes.includes('Expert'),psi=classes.includes('Psychic');
- const ai=isAI(s),unit=ai&&has(D.armatures,s.ai.armature)?D.armatures[s.ai.armature]:null,spend=ai&&s.ai.affinity&&unit?1:0;
+ const ai=isAI(s),trans=isTrans(s),t=trans?s.trans:null,shellName=ai?s.ai.armature:t?.shell??'';
+ const unit=ai&&has(D.armatures,shellName)?D.armatures[shellName]:trans&&has(D.startingShells,shellName)?D.startingShells[shellName]:null;
+ const spend=ai&&s.ai.affinity&&unit?1:0,affinity=!!spend||trans&&t.affinity===shellName&&Boolean(unit);
+ const digital=trans&&shellName==='Digital',mes=mesAllowed(s),mechanical=ai||Boolean(unit?.mechanical);
+ const physical=unit?[...(affinity&&unit.aff.stats?unit.aff.stats:unit.stats)]:null;
+ if(trans&&physical&&shellName==='Nat'){
+  if(affinity)physical.fill(14);
+  if(D.attrs.slice(0,3).includes(t.physical))physical[D.attrs.indexOf(t.physical)]=affinity?18:14;
+ }
+ if(trans&&physical&&affinity&&shellName==='Uplift'&&D.attrs.slice(0,3).includes(t.physical))physical[D.attrs.indexOf(t.physical)]=18;
  const magic=hasMagic(s),arc=classes.includes('Arcanist'),mag=classes.includes('Magister'),adept=classes.includes('Adept'),pool=skillList(s);
  const attrPage=ai?aiPage:hero?'p. 274':pages.attributes, classPage=ai?'p. 287':hero?'p. 275':pages.class, canBoost=ai?s.base.slice(3).every(v=>v<14):!hero||!s.base.includes(18);
  const replaceWith=hero&&!ai?18:14;
- const attrs=s.base.map((n,i)=>i<3&&unit?(spend&&unit.aff.stats?unit.aff.stats:unit.stats)[i]:canBoost&&s.abilityMode==='rolled'&&s.boost===D.attrs[i]?replaceWith:n);
+ const attrs=s.base.map((n,i)=>canBoost&&s.abilityMode==='rolled'&&s.boost===D.attrs[i]?replaceWith:n);
  function warn(section,msg,page,kind='required'){checks.push({section,msg,page,kind});}
  function rule(section,label,value,page){trace.push({section,label,value,page});}
  function choose(key,opts,label,page,section){
@@ -221,6 +237,23 @@ function compute(s){
    }
   });
  }
+ const birthAttrs=[...attrs];
+ if(physical||digital)for(let i=0;i<3;i++)attrs[i]=physical?physical[i]:10;
+ if(trans){
+  rule('GM Options','Transhuman','Enabled for this separate draft.',transPage);
+  if(!t.polity.trim())warn('Transhuman','Name your starting polity',transPage);
+  else rule('Transhuman','Polity',t.polity,transPage);
+  if(!t.ideals.trim())warn('Transhuman','Explain why the polity’s ideals matter to you',transPage);
+  else rule('Transhuman','Reason for belonging',t.ideals,transPage);
+  if(!shellName)warn('Transhuman','Choose a starting body',transPage);
+  if(shellName==='Nat'||shellName==='Uplift'&&affinity){
+   if(!t.physical)warn('Transhuman','Choose the shell’s favored physical attribute','pp. 254–255');
+  }
+  if(digital&&!t.net.trim())warn('Transhuman','Record the host Net or computing home','p. 258');
+  if(unit)rule('Attributes','Starting body replaces physical scores',shellName+': '+physical.join(' / ')+'; the birth scores stay on record.','pp. 252, '+unit.page);
+  if(digital)rule('Attributes','Digital shell','No physical scores; unmodified HP and no MES powers.','pp. 252, 258');
+  if(!mes&&(psi||s.foci.includes('Wild Psychic Talent')))warn('Psionics','This shell cannot use the learned psychic abilities. Choose a MES-rated body to use them.','p. 252','advisory');
+ }
  if(!s.className)warn('Class','Choose a class',classPage);
  else rule('Class','Class',classLabel(s),arc||mag||adept?(hero?'pp. 268–275':'pp. 268–270'):classPage);
  if(arc||mag)grant('Magic','Space Magic','magic-class','pp. 268–269');
@@ -285,33 +318,36 @@ function compute(s){
   }
  }
  const mods=Object.fromEntries(D.attrs.map((k,i)=>[k,mod(attrs[i])]));
- if(spend&&['Omen','Sledge'].includes(s.ai.armature))mods.STR=3;
- rule('Attributes','Final modifiers',D.attrs.map((k,i)=>k+' '+attrs[i]+' ('+sig(mods[k])+')').join(', '),'p. 6');
+ if(affinity&&['Omen','Sledge'].includes(shellName))mods.STR=3;
+ rule('Attributes','Final modifiers',D.attrs.map((k,i)=>digital&&i<3?k+' —':k+' '+attrs[i]+' ('+sig(mods[k])+')').join(', '),trans?'p. 252':'p. 6');
  const arcanePenalty=arc||mag?1:0;
  const con=mods.CON,dex=mods.DEX, floor=s.hpDie===null?null:Math.max(1,s.hpDie+con-arcanePenalty), extraHP=(war?2:0)+(focus['Die Hard']?2:0);
  const heroMax=Math.ceil((6+con-arcanePenalty+(war?2:0))/2)+(focus['Die Hard']?2:0);
- const shellHP=unit?(spend?(unit.aff.hp??unit.hp):unit.hp):0;
+ const shellHP=unit?(affinity?(unit.aff.hp??unit.hp):unit.hp):0;
  const hp=hero?(s.className?heroMax+shellHP:null):floor===null?null:floor+extraHP+shellHP, bab=war?Math.max(0,1-arcanePenalty):0;
- if(hero&&hp!==null)rule('Hit Points','Maximum HP','Round up half of (6 '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+' '+sig(war?2:0)+' Warrior)'+(focus['Die Hard']?' +2 Die Hard focus':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,ai?'pp. 274, 256–257, 287':'p. 274');
+ const hpPage=ai?(hero?'pp. 256–257, 274, 287':'pp. 256–257, 287'):trans?(hero?'pp. 252–258, 274':'pp. 24, 252–258'):hero?'p. 274':pages.hp;
+ if(hero&&hp!==null)rule('Hit Points','Maximum HP','Round up half of (6 '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+' '+sig(war?2:0)+' Warrior)'+(focus['Die Hard']?' +2 Die Hard focus':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
  else if(!hero&&hp===null)warn('Hit Points','Roll or enter the starting d6',pages.hp);
- else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+') '+sig(war?2:0)+' Warrior '+sig(focus['Die Hard']?2:0)+' Die Hard'+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,ai?'pp. 256–257, 287':pages.hp);
+ else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+') '+sig(war?2:0)+' Warrior '+sig(focus['Die Hard']?2:0)+' Die Hard'+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
  rule('Class','Base attack bonus','Level 1 '+(war?'Warrior or Partial Warrior +1':'base +0')+(war&&arcanePenalty?' −1 casting partial':'')+' = '+sig(bab),arcanePenalty?'pp. 268–269':pages.class);
  const saves={};
  for(const [k,options] of Object.entries({Physical:['STR','CON'],Evasion:['DEX','INT'],Mental:['WIS','CHA']})){
+  if(digital&&k!=='Mental'){saves[k]=null;continue;}
   const best=Math.max(...options.map(n=>mods[n]));saves[k]=15-best;
   rule('Final stats',k+' save','15 − max('+options.map(n=>n+' '+sig(mods[n])).join(', ')+') = '+saves[k],'pp. 24, 46');
  }
  let effort=null;
- if(psi&&Object.keys(psychic).length){
+ if(mes&&psi&&Object.keys(psychic).length){
   const best=ai?mods.WIS:Math.max(mods.CON,mods.WIS), highest=Math.max(...Object.values(psychic));
   const refinement=psychic.Metapsionics>=1?1:0, training=focus['Psychic Training']?1:0;
   const base=Math.max(1,1+highest+best);
   const heroicEffort=standaloneHero&&fullPsi?1:0;
   effort=base+refinement+training+heroicEffort;
   rule('Psionics','Maximum Effort','max(1, 1 + '+highest+' highest skill '+sig(best)+(ai?' WIS only) ':' best WIS/CON) ')+sig(refinement)+' Refinement '+sig(training)+' Training'+(heroicEffort?' +1 Heroic Psychic':'')+' = '+effort,ai?'pp. 285, 287':heroicEffort?'pp. 17, 275':'pp. 17–18, 22, 31, 34');
- }else if(wild){effort=focus['Wild Psychic Talent']===2?2:1;rule('Psionics','Wild Effort',String(effort),'p. 23');}
+ }else if(mes&&wild){effort=focus['Wild Psychic Talent']===2?2:1;rule('Psionics','Wild Effort',String(effort),'p. 23');}
  const g=gear(s); const {owned,start,spent}=g;
- if(start===null)warn('Equipment',s.equipmentMode==='pack'?'Choose an equipment package':'Roll or enter the starting-credit dice','pp. 24–25');
+ if(trans&&!digital)rule('Equipment','Starting equipment','Approved human-portable gear up to TL4, limited by storage and body compatibility. No starting credit roll.',transPage);
+ if(!trans&&start===null)warn('Equipment',s.equipmentMode==='pack'?'Choose an equipment package':'Roll or enter the starting-credit dice','pp. 24–25');
  const cash=(start??0)-spent;
  if(start!==null)rule('Equipment','Credits',s.equipmentMode==='pack'?s.pack+' package: '+start+' credits included; no credit roll.': '('+s.creditsDice.join(' + ')+') × 100 − '+spent+' spent = '+cash,'pp. 24–25');
  if(start!==null&&cash<0)warn('Equipment','Purchases exceed available credits by '+(-cash),'p. 25');
@@ -321,12 +357,12 @@ function compute(s){
   const available=items.filter(carried);
   return which==='auto'?available.sort((a,b)=>b.ac-a.ac)[0]:available.find(x=>x.id===which);
  }
- const armor=equip(armors,ai&&s.armor==='auto'?'none':s.armor),shield=equip(shields,ai&&s.shield==='auto'?'none':s.shield);
- const shellDefense=unit?(spend?(unit.aff.ac??unit.ac):unit.ac)+(s.ai.armature==='Sledge'?-dex:0):10;
+ const armor=equip(armors,mechanical&&s.armor==='auto'?'none':s.armor),shield=equip(shields,mechanical&&s.shield==='auto'?'none':s.shield);
+ const shellDefense=unit?(affinity?(unit.aff.ac??unit.ac):unit.ac)+(shellName==='Sledge'?-dex:0):10;
  const defense=Math.max(armor?.ac??10,focus.Ironhide?16:10,shellDefense);
  const defended=shield?(defense>=shield.ac?defense+1:shield.ac):defense;
- const ac=defended+dex;
- rule('Final stats','Armor Class',(unit?s.ai.armature+' shell base '+shellDefense+(armor?' or '+armor.name+' '+armor.ac+', whichever is higher':''):armor?armor.name+' '+armor.ac:'Unarmored 10')+(focus.Ironhide?' or Ironhide 16, whichever is higher':'')+(shield?' · '+shield.name+' → '+defended:'')+' '+sig(dex)+' DEX = '+ac,unit?'pp. 256–257':'pp. 22, 25, 64–65');
+ const ac=digital?null:defended+dex;
+ if(!digital)rule('Final stats','Armor Class',(unit?shellName+' shell base '+shellDefense+(armor?' or '+armor.name+' '+armor.ac+', whichever is higher':''):armor?armor.name+' '+armor.ac:'Unarmored 10')+(focus.Ironhide?' or Ironhide 16, whichever is higher':'')+(shield?' · '+shield.name+' → '+defended:'')+' '+sig(dex)+' DEX = '+ac,unit?'pp. 64–65, '+unit.page:'pp. 22, 25, 64–65');
  if(shield)rule('Equipment','Shield caveat','AC shown where the shield applies. Primitive shields do not protect against firearms.','p. 64');
  const enc={Ready:0,Stowed:0,readyLimit:Math.floor((attrs[0]+((['Storm Armor','Field Emitter Panoply'].includes(armor?.name))?4:0))/2),stowLimit:attrs[0]+((['Storm Armor','Field Emitter Panoply'].includes(armor?.name))?4:0)};
  const items=owned.map(x=>{
@@ -338,10 +374,10 @@ function compute(s){
  });
  rule('Equipment','Encumbrance',enc.Ready+'/'+enc.readyLimit+' Readied; '+enc.Stowed+'/'+enc.stowLimit+' Stowed. Packable gear is assumed bundled when Stowed.','pp. 61, 70');
  if(enc.Ready>enc.readyLimit||enc.Stowed>enc.stowLimit)warn('Equipment','Carried gear exceeds a normal encumbrance limit. Move, bundle, or leave gear behind.','p. 61','advisory');
- const omen=unit&&s.ai.armature==='Omen';
- const internal=omen?['Large Advanced Weapon','Plasma Projector']:unit&&s.ai.armature==='Jack'&&spend?['Large Advanced Weapon','Rifle']:[];
+ const omen=unit&&shellName==='Omen';
+ const internal=omen?['Large Advanced Weapon','Plasma Projector']:unit&&shellName==='Jack'&&affinity?['Large Advanced Weapon','Rifle']:shellName==='Uplift'?['Monoblade Sword']:[];
  if(omen)rule('Weapons','Omen armature','+4 to hit, +2 damage and Shock; installed projector does not use ammunition.','p. 257');
- const weapons=[D.catalog.Unarmed,...internal.filter(n=>has(D.catalog,n)).map(n=>({...D.catalog[n],integral:true,mag:null})),...owned.filter(x=>x.kind==='weapon'&&carried(x))].map(template=>{
+ const weapons=digital?[]:[D.catalog.Unarmed,...internal.filter(n=>has(D.catalog,n)).map(n=>({...D.catalog[n],integral:true,mag:null})),...owned.filter(x=>x.kind==='weapon'&&carried(x))].map(template=>{
   const grenade=template.name==='Grenade', melee=!template.range;
   const w=grenade?{...template,skill:s.grenadeSkill==='Exert'?'Exert':'Shoot'}:template;
   const a=w.attrs.reduce((best,k)=>mods[k]>mods[best]?k:best,w.attrs[0]), at=mods[a];
@@ -356,9 +392,9 @@ function compute(s){
   const damage=grenade?dmg:parts[0]+(damageAdjust?sig(damageAdjust):''),hit=bab+at+skill+energy+(omen?4:0);
   const shock=!hero&&base?Math.max(0,base+at+shockSkill+(omen?2:0)):0;
   rule('Weapons',w.name,'Hit '+sig(bab)+' BAB '+sig(at)+' '+a+' '+sig(skill)+' '+(trained?w.skill:'untrained '+w.skill)+' '+sig(energy)+' energy'+(omen?' +4 Omen':'')+' = '+sig(hit)+(grenade?' vs AC 10; fixed '+damage+' blast damage before target adjustments':'; damage '+dmg+' '+sig(at)+' attribute '+sig(addSk?level:0)+' skill'+(omen?' +2 Omen':'')+' = '+damage)+(base&&!hero?'; Shock '+shock+' vs '+(vs==='any'?'any eligible AC':'AC ≤ '+vs):''),grenade?'pp. 66–67':'pp. 5, 20–25, 67–68');
-  return {...w,hit,damage,shock,vs,attr:a,energy};
+  return {...w,...(shellName==='Uplift'&&w.integral?{displayName:'Natural weapon (Uplift)'}:{}),hit,damage,shock,vs,attr:a,energy};
  });
- const strain=attrs[2];rule('Final stats','Maximum System Strain','CON score = '+strain,'pp. 5, 32');
+ const strain=digital?null:attrs[2];if(!digital)rule('Final stats','Maximum System Strain','CON score = '+strain,'pp. 5, 32');
  const classNotes=[],fray=frayFor(s),magicRows=[];
  if(magic){
   const field=(key,label,page,required=true,list=null)=>{
@@ -423,7 +459,24 @@ function compute(s){
   if(backup)rule('True AI','Backup core',backup+(s.ai.location?' · '+s.ai.location:''),aiPage);
   if(unit)rule('True AI','Armature safeguards',(s.ai.selfDestruct?'Self-destruct enabled':'No self-destruct')+' · '+(spend?'Affinity committed':'No Affinity'),aiPage);
  }
- return {aiProfile,attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls,fray,magicRows};
+ let transProfile=null;
+ if(trans){
+  const faceBonus=shellName==='Birth body'?50:0,monthly=affiliations[t.rank];
+  transProfile={unit,digital,mes,affinity,faceBonus,monthly,birthAttrs,mechanical,programLimit:Math.floor(attrs[3]/2)};
+
+  rule('Transhuman','Starting body',shellName||'Not selected',transPage);
+  rule('Transhuman','Starting Affinity',t.affinity||'Not selected',transPage);
+  if(!t.affinity)warn('Transhuman','Choose one body type for starting Affinity',transPage);
+  rule('Transhuman','Face from birth body',String(faceBonus),transPage);
+  rule('Transhuman','Reputation allowance',t.rank+' · '+monthly+' Face/month, not bankable','pp. 250–251');
+  if(t.backup)rule('Transhuman','Backup plan',t.backup,'p. 252');
+  if(digital){
+   rule('Transhuman','Host Net',t.net,'p. 258');
+   rule('Transhuman','Program inventory capacity',String(transProfile.programLimit),'p. 261');
+   if(t.programs)rule('Transhuman','Program notes',t.programs,'p. 261');
+  }
+ }
+ return {transProfile,aiProfile,attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls,fray,magicRows};
 }
 function apply(original,a,at=new Date().toISOString()){
  const s=copy(original), before=copy(original);let action='',source='',dice=null,entered=null;
@@ -476,6 +529,20 @@ function apply(original,a,at=new Date().toISOString()){
    note('Enter True AI mental totals',aiPage);
   }
   s.boost='';break;
+ }
+ case 'TRANS_OPTION': {
+  if(!isTrans(s))throw Error('Enable Transhuman Characters first.');
+  const k=a.key,v=a.value;
+  if(k==='shell'&&['',...habitatShells].includes(v)){
+   s.trans.shell=v;s.trans.physical='';s.trans.mes=false;
+   if(!s.trans.affinity)s.trans.affinity=v;
+  }else if(k==='affinity'&&(v===''||habitatShells.includes(v)||has(D.unavailableShells,v))){s.trans.affinity=v;}
+  else if(k==='rank'&&has(affiliations,v))s.trans.rank=v;
+  else if(k==='physical'&&['',...D.attrs.slice(0,3)].includes(v))s.trans.physical=v;
+  else if(k==='mes'&&D.startingShells[s.trans.shell]?.mechanical&&typeof v==='boolean')s.trans.mes=v;
+  else if(['polity','ideals','net','backup','programs'].includes(k))s.trans[k]=safeText(v,650).trim();
+  else throw Error('Invalid transhuman option or starting body exceeds 50 Face.');
+  note('Transhuman · '+({rank:'reputation',shell:'starting body',affinity:'starting Affinity',mes:'GM-approved MES compatibility',physical:'favored physical attribute',programs:'digital programs'}[k]??k),k==='rank'?'p. 251':k==='mes'||k==='backup'?'p. 252':k==='net'?'p. 258':k==='programs'?'p. 261':transPage);break;
  }
  case 'AI_OPTION': {
   if(!ai)throw Error('True AI must be enabled.');
@@ -607,6 +674,7 @@ function apply(original,a,at=new Date().toISOString()){
   if(hero)throw Error('Heroic starting HP is calculated, not rolled.');
   s.hpDie=roll(1,6,'Roll starting HP',ai?'p. 287':pages.hp)[0];break;
  case 'GEAR_MODE':
+  if(isTrans(s))throw Error('A Transhuman draft uses approved portable equipment.');
   if(!['pack','buy'].includes(a.value))throw Error('Unknown gear mode.');
   if(s.equipmentMode!==a.value){s.armor='auto';s.shield='auto';}
   s.equipmentMode=a.value;note('Equipment method: '+a.value,page('equipment'));break;
@@ -615,15 +683,19 @@ function apply(original,a,at=new Date().toISOString()){
   if(s.pack!==a.value){s.pack=a.value;s.armor='auto';s.shield='auto';for(const k of Object.keys(s.placements))if(k.startsWith('pack-'))delete s.placements[k];}
   note('Equipment package: '+a.value,'p. 25');break;
  case 'CREDITS':
+  if(isTrans(s))throw Error('A Transhuman draft does not roll starting credits.');
   if(s.equipmentMode!=='buy')throw Error('Package credits and rolled credits are alternative methods.');
   s.creditsDice=roll(2,6,'Roll starting credits','pp. 5, 24–25');dice.result=100*sum(s.creditsDice);break;
+ case 'TRANS_GEAR':
  case 'BUY': {
   const x=D.catalog[a.value],q=a.qty??1;
-  if(s.equipmentMode!=='buy'||!s.creditsDice||!has(D.catalog,a.value)||!x||a.value==='Unarmed'||!integer(q,1,1000))throw Error('Roll starting credits, then select an item and a valid quantity.');
-  const costs=x.cost*q;if(costs>compute(s).cash)throw Error('Not enough starting credits for that purchase.');
+  const t=isTrans(s);
+  if(t!== (a.type==='TRANS_GEAR')||t&&(!transGear(x)||!has(D.catalog,a.value)||s.trans.shell==='Digital'||!integer(q,1,1000)))throw Error('Choose an allowed portable item and a valid quantity.');
+  if(!t&&(s.equipmentMode!=='buy'||!s.creditsDice||!has(D.catalog,a.value)||!x||a.value==='Unarmed'||!integer(q,1,1000)))throw Error('Roll starting credits, then select an item and a valid quantity.');
+  const costs=t?0:x.cost*q;if(!t&&costs>compute(s).cash)throw Error('Not enough starting credits for that purchase.');
   const old=s.purchases.find(v=>v.name===x.name&&!v.custom);
   if(old){old.qty+=q;old.paid+=costs;}else s.purchases.push({id:uid(),name:x.name,qty:q,paid:costs});
-  note('Buy '+q+' × '+x.name,'p. '+x.page);break;
+  note((t?'Add approved gear: ':'Buy ')+q+' × '+x.name,t?transPage:'p. '+x.page);break;
  }
  case 'REMOVE':
   s.purchases=s.purchases.filter(x=>x.id!==a.id);delete s.placements[a.id];
@@ -674,6 +746,10 @@ function validateState(s){
     !['quick','pick','roll'].includes(s.backgroundMode))throw Error('This is not a supported SWN character export.');
  for(const k of ['name','goal','homeworld','languages','notes'])if(typeof s.identity[k]!=='string')throw Error('Invalid identity data.');
  if(Object.values(s.picks).some(v=>typeof v!=='string')||Object.values(s.placements).some(v=>!['Ready','Stowed','Not carried'].includes(v)))throw Error('Invalid choices or carry positions.');
+ if(s.transhuman!=null&&typeof s.transhuman!=='boolean'||isTrans(s)&&(!bag(s.trans)||isAI(s)||s.equipmentMode!=='buy'||s.creditsDice!==null||
+    !['',...habitatShells].includes(s.trans.shell)||s.trans.affinity&&(!habitatShells.includes(s.trans.affinity)&&!has(D.unavailableShells,s.trans.affinity))||
+    typeof s.trans.affinity!=='string'||!has(affiliations,s.trans.rank)||!['',...D.attrs.slice(0,3)].includes(s.trans.physical)||typeof s.trans.mes!=='boolean'||
+    ['polity','ideals','net','backup','programs'].some(k=>typeof s.trans[k]!=='string'||s.trans[k].length>650)))throw Error('Invalid Transhuman metadata.');
  if(s.spaceMagic!=null&&typeof s.spaceMagic!=='boolean'||hasMagic(s)&&(!bag(s.magic)||typeof s.magic.healing!=='boolean'||typeof s.magic.adeptEffort!=='boolean'||!bag(s.magic.text)||Object.keys(s.magic.text).some(k=>!magicFields.includes(k)||typeof s.magic.text[k]!=='string'||s.magic.text[k].length>600)))throw Error('Invalid Space Magic metadata.');
  if(s.attrDice!==null){if(!Array.isArray(s.attrDice)||s.attrDice.length!==6)throw Error('Invalid attribute dice.');s.attrDice.forEach(g=>dices(g,scoreGroup(s),6));}
  if(s.attrTotals!=null&&(!Array.isArray(s.attrTotals)||s.attrTotals.length!==6||s.attrTotals.some(n=>!integer(n,3,18))))throw Error('Invalid entered attribute totals.');
@@ -705,6 +781,7 @@ function validateState(s){
  if(!s.rolls.every(x=>x===null||(['growth','learning'].includes(x.table)&&integer(x.die,1,x.table==='growth'?6:8))))throw Error('Invalid background dice.');
  const allowedPurchase=new Set(['id','name','qty','paid','custom']);
  if(s.purchases.some(x=>!x||typeof x.id!=='string'||!has(D.catalog,x.name)||!integer(x.qty,1,1000000)||!integer(x.paid,0,1000000000)||Object.keys(x).some(k=>!allowedPurchase.has(k)))||new Set(s.purchases.map(x=>x.id)).size!==s.purchases.length)throw Error('Invalid equipment data.');
+ if(isTrans(s)&&s.purchases.some(x=>x.paid!==0||!transGear(D.catalog[x.name])))throw Error('Invalid Transhuman starting gear.');
  if(s.audit.some(e=>!auditEntryValid(e)))throw Error('Invalid audit entries.');
  return s;
 }
@@ -712,6 +789,6 @@ function importState(raw){
  const s=validateState(raw?.character??raw);
  return apply({...copy(s),id:uid()},{type:'IMPORT'});
 }
-const api={initial,compute,apply,scoreDice,importState,validateState,learningGrid,sig,pages,isHero,isAI,hasMagic,focusAllowed,arrayFor,rollAttrs,classesFor,classLabel,assignedTotals,scoreGroup};
+const api={initial,compute,apply,scoreDice,importState,validateState,learningGrid,sig,pages,isHero,isAI,isTrans,transGear,affiliations,hasMagic,focusAllowed,arrayFor,rollAttrs,classesFor,classLabel,assignedTotals,scoreGroup};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.SWNEngine=api;
 })(globalThis,typeof module==='object'&&module.exports?require('./data.js'):globalThis.SWNData);
