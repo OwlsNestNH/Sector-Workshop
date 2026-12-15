@@ -37,7 +37,7 @@ for(const name of ['factions.html','factions.css','factions.mjs','faction-engine
 }
 
 for(const name of ['worlds.html','worlds.css','worlds.mjs','world-data.mjs','world-engine.mjs','world-store.mjs','briefing-share.mjs','briefing.css','player-briefing.html','player-briefing.mjs']){
- const content=read('worlds/'+name).replaceAll('../sectors/','./');
+ const content=read('worlds/'+name).replaceAll('../sectors/','./').replaceAll('../navigation/','./');
  fs.writeFileSync(path.join(hub,name),content);
 }
 

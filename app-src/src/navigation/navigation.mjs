@@ -1,13 +1,12 @@
-import {itineraryStops,playerItinerary} from './itinerary-share.mjs';
-import {briefingFragment} from '../worlds/briefing-share.mjs';
-import {atlas,chartHandoff,chartZooms,chartViewport,deriveShip,drill,plot} from './nav-engine.mjs';
+import {itineraryStops,playerItinerary,playerRouteFragment} from './itinerary-share.mjs';
+import {atlas,chartHandoff,chartZooms,chartViewport,chartLabels,deriveShip,drill,plot} from './nav-engine.mjs';
 import * as shipEngine from '../ships/engine.mjs';
 import {openStore} from '../ships/store.mjs';
 import {listSectors} from '../sectors/sector-store.mjs';
 import {point,markerPoint,distance} from '../sectors/sector-engine.mjs';
 
 const q=id=>document.getElementById(id);
-const ids=['ship','west','east','from','to','priority','mode','fuel-policy','fuel','trim','cross'];
+const ids=['ship','west','east','from','to','priority','mode','fuel-policy','fuel','trim','cross','map-names'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=x=>Number(x.toFixed(2)).toString();
 const locationOf=w=>(w.side?w.side+'-':'')+w.hex;
@@ -66,7 +65,7 @@ function renderStops(){
  const subset=worlds.filter(w=>label(w).toLowerCase().includes(query));
  q('stop-list').innerHTML=subset.length?subset.map(w=>'<label class="stop"><input type="checkbox" value="'+esc(w.id)+'" '+(confirmed.has(sectorStop(w))?'checked':'')+'> '+esc(label(w))+'</label>').join(''):'<p class="quiet-text">No matching systems.</p>';
 }
-let zoomLevel=0,centerX=.5,centerY=.5,drag=null;
+let zoomLevel=0,centerX=.5,centerY=.5,drag=null,labelNodes=[];
 function applyChartView(){
  const canvas=q('chart'),svg=canvas.querySelector('svg');if(!svg)return;
  const width=Number(svg.dataset.mapWidth),height=386;
@@ -77,6 +76,12 @@ function applyChartView(){
  q('zoom-out').disabled=zoomLevel===0;
  q('zoom-in').disabled=zoomLevel===chartZooms.length-1;
  q('zoom-fit').disabled=zoomLevel===0;
+ const layer=svg.querySelector('.chart-labels');
+ if(layer)layer.replaceChildren(...chartLabels(labelNodes,{x,y,w,h},q('map-names').value,chartZooms[zoomLevel]).map(n=>{
+  const el=document.createElementNS(svgNS,'text');
+  for(const [k,v] of Object.entries({x:n.lx,y:n.ly,fill:n.active?'#ffe5c6':'#e7f6ff','font-size':n.size,'text-anchor':'middle'}))el.setAttribute(k,v);
+  el.textContent=n.text;return el;
+ }));
  const label=Math.round(chartZooms[zoomLevel]*100)+'%';
  if(q('zoom-value').value!==label)q('zoom-value').value=label;
 }
@@ -197,15 +202,18 @@ function chart(){
   const [x,y]=markerPoint(leg.from,size),[x2,y2]=markerPoint(leg.to,size);
   svg.append(elem('line',{x1:x,y1:y,x2,y2,stroke:'#a4f4c1','stroke-width':2.3,'stroke-dasharray':leg.marked?'none':'3 3'}));
  }
+ const degrees=new Map();for(const pair of map.lanes)for(const id of pair)degrees.set(id,(degrees.get(id)??0)+1);
+ labelNodes=[];
  for(const w of byId.values()){
   const [x,y]=markerPoint(w,size), order=picked.indexOf(w.id),active=order!==-1,ref=route?.legs.some(l=>l.refuel&&l.from.id===w.id);
   const dot=elem('circle',{cx:x,cy:y,r:active?5:ref?4:2.7,fill:active?'#ffc691':ref?'#a4f4c1':'#dbeef6'});const title=elem('title',{});title.textContent=label(w);dot.append(title);svg.append(dot);
-  if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle','pointer-events':'none'});t.textContent=(building?order+1+'. ':'')+w.name;svg.append(t);}
+  labelNodes.push({x,y,text:(building&&active?order+1+'. ':'')+w.name,active,degree:degrees.get(w.id)??0});
   if(building){
    const hit=elem('circle',{cx:x,cy:y,r:7.3,fill:'transparent','data-map-stop':w.id,class:'map-stop-target'});
    const tip=elem('title',{});tip.textContent='Pick '+label(w);hit.append(tip);svg.append(hit);
   }
  }
+ svg.append(elem('g',{class:'chart-labels','aria-hidden':'true'}));
  q('chart').replaceChildren(svg);applyChartView();
 }
 function reset(){
@@ -235,7 +243,7 @@ function plan(){
       '<p>'+l.hexes+' hex · '+num(l.days)+' days · '+l.departure+' → '+l.arrival+' fuel'+(l.border?' · crosses sector edge':'')+'</p>'+
       (l.refuel?'<p class="'+(l.assumedRefuel?'warn':'')+'">'+(l.assumedRefuel?'Confirm refueling':'Refuel')+' at '+esc(l.from.name)+' before departure.</p>':'')+
       '<details class="leg-more"><summary>Leg math &amp; rules · pp. 110–111</summary><p>6 days × '+l.hexes+' ÷ '+route.speed+' = '+num(l.days)+' days. '+l.hexes+' ≤ '+route.rate+' hex range. One full load used. '+(l.marked?'Marked Sector Creator route; verify the rutter.':'No route marking; rutter not verified.')+'</p></details></li>').join('')+'</ol>';
-   q('share-itinerary').hidden=false;
+   q('share-itinerary').hidden=false;q('share-map-route').hidden=false;
    status('Route plotted. Fuel and saves were not changed.');
   }
   chart();save();
@@ -246,7 +254,7 @@ function hideLink(){
  q('open-itinerary').removeAttribute('href');q('share-status').textContent='';
 }
 function discardShare(){
- q('share-itinerary').hidden=true;hideLink();
+ q('share-itinerary').hidden=true;q('share-map-route').hidden=true;hideLink();
  if(q('itinerary-dialog').open)q('itinerary-dialog').close();
 }
 function refreshPreview(){
@@ -275,9 +283,9 @@ function makeLink(){
  if(!route||!q('itinerary-dialog').open)return;
  try{
   const base=new URL('player-briefing.html',location.href);
-  base.hash=briefingFragment(q('itinerary-preview').textContent);
+  base.hash=playerRouteFragment(q('itinerary-preview').textContent);
   q('itinerary-link').value=base.href;q('open-itinerary').href=base.href;
-  q('itinerary-link-row').hidden=false;q('share-status').textContent='Player link ready. It contains the preview above.';
+  q('itinerary-link-row').hidden=false;q('share-status').textContent='Player link ready. It opens a read-only route diagram and itinerary.';
  }catch(e){q('share-status').textContent=e.message.replace('or use Download player briefing','by revealing fewer stop names');}
 }
 async function copyLink(){
@@ -294,7 +302,7 @@ function start(){
   for(const key of ['chartWest','chartEast','chartFrom','chartTo'])url.searchParams.delete(key);
   history.replaceState(history.state,'',url);
  }
- for(const id of ['priority','mode','fuel-policy','trim','cross']){
+ for(const id of ['priority','mode','fuel-policy','trim','cross','map-names']){
   const el=q(id),v=prefs[id];if(el.type==='checkbox')el.checked=v===true;else if([...el.options].some(o=>o.value===v))el.value=v;
  }
  via=Array.isArray(prefs.via)?[...new Set(prefs.via)].slice(0,12):[];
@@ -303,6 +311,7 @@ function start(){
  else if(!map)q('result').textContent='Save a sector in Sector Creator, then return here.';
  q('planner').addEventListener('submit',e=>{e.preventDefault();plan();});
  for(const id of ids)q(id).addEventListener('change',()=>{
+  if(id==='map-names'){applyChartView();save();return;}
   if(['west','east','from','to'].includes(id)){
    via=[];building=false;buildPicks=[];q('builder-status').textContent='';renderBuilder();
   }
@@ -320,6 +329,7 @@ function start(){
  });
  q('rules-button').addEventListener('click',()=>q('rules').showModal());
  q('share-itinerary').addEventListener('click',previewShare);
+ q('share-map-route').addEventListener('click',previewShare);
  q('itinerary-dialog').addEventListener('change',e=>{
   if(e.target.type==='checkbox'&&route)refreshPreview();
  });

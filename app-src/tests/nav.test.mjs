@@ -164,3 +164,30 @@ test('required waypoints stay in click order without resetting fuel between them
  assert.equal(plot(m,{...opts,via:['0:B','0:C'],startingFuel:2,stops:['0:B']}).refuels,1);
  assert.throws(()=>plot(m,{...opts,via:['0:D']}),/distinct waypoints/);
 });
+
+test('map names are quiet at fit, visible when zoomed, and can be explicitly hidden',async()=>{
+ const {chartLabels}=await import('../src/navigation/nav-engine.mjs');
+ const view={x:0,y:0,w:504,h:386};
+ const nodes=[{x:90,y:70,text:'Alpha Centauri',active:true,degree:19},{x:130,y:113,text:'Sirius',degree:1},{x:288,y:88,text:'Tau Ceti',degree:2}];
+ assert.deepEqual(chartLabels(nodes,view,'auto',1).map(n=>n.text),['Alpha Centauri']);
+ assert.equal(chartLabels(nodes,view,'auto',1.5).length,3);
+ assert.equal(chartLabels(nodes,view,'on',1).length,3);
+ assert.deepEqual(chartLabels(nodes,view,'off',4),[]);
+ assert.deepEqual(chartLabels(nodes,{x:260,y:0,w:90,h:386},'on',2).map(n=>n.text),['Tau Ceti']);
+});
+
+test('player route diagram is generated from the approved text alone, including hidden-name placeholders',async()=>{
+ const {playerItinerary,playerRouteFragment,readPlayerRoute}=await import('../src/navigation/itinerary-share.mjs');
+ const {readBriefing}=await import('../src/worlds/briefing-share.mjs');
+ const route=plot(map,{...o,capacity:4,startingFuel:4});
+ const approved=playerItinerary(route,{reveal:[true,false,false,true]});
+ const hash=playerRouteFragment(approved);
+ const result=readPlayerRoute(hash);
+ assert.equal(result.text,approved);
+ assert.equal(result.legs[0].from,'Origin');
+ assert.equal(result.legs[0].to,'Stop 1');
+ assert.equal(result.legs.at(-1).to,'End');
+ assert.doesNotMatch(JSON.stringify(result),/Port|Rim|0:|1:|startingFuel/);
+ assert.equal(readBriefing(hash),null);
+ assert.equal(readPlayerRoute('#route-v1.not-valid'),null);
+});

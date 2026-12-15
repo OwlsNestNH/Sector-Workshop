@@ -35,3 +35,9 @@
 .plot-builder #builder-status:empty{display:none}
 .plot-builder #builder-status{margin:.45rem 0 0;color:#bcebe2}
 #chart-dialog:has(.plot-builder:not([hidden])) #chart svg{height:55dvh}
+
+#share-map-route[hidden]{display:none}
+.map-names{display:inline-flex;align-items:center;gap:.3rem;font-size:.9rem}
+.map-names select{font:inherit;color:#edf8fa;background:#101c29;border:1px solid #547383;border-radius:.45rem;padding:.45rem;min-height:42px}
+.chart-labels{pointer-events:none}
+.chart-labels text{paint-order:stroke;stroke:#0d1c27;stroke-width:2.55px;stroke-linejoin:round;font-weight:600}

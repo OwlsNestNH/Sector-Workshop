@@ -4,3 +4,11 @@
 #briefing{white-space:pre-wrap;overflow-wrap:anywhere}
 .briefing-actions{padding-top:1rem}
 @media print{body,.briefing-sheet{background:white!important;color:black!important;box-shadow:none!important}.briefing-sheet{border:none;padding:0}.briefing-actions{display:none}.briefing-page{padding-top:0}#briefing{color:black}}
+
+#route-diagram{margin-bottom:1.35rem;padding-bottom:.95rem;border-bottom:1px solid #647d91}
+#route-diagram h2{margin-top:0}#route-diagram p{opacity:.85}
+.player-route-stops{display:grid;gap:0;list-style:none;padding:0;margin:.55rem 0}
+.player-route-stops li{position:relative;padding:0 0 .6rem 1.45rem;overflow-wrap:anywhere}
+.player-route-stops li::before{position:absolute;content:"";left:.075rem;top:.4rem;width:.62rem;height:.62rem;border:2px solid currentColor;border-radius:50%}
+.player-route-stops li:not(:last-child)::after{position:absolute;content:"";left:.42rem;top:1.25rem;bottom:-.3rem;border-left:1px solid currentColor;opacity:.7}
+.player-route-stops li span{display:block;font-size:.9rem;margin-top:.22rem;opacity:.88}

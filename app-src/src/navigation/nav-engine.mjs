@@ -7,6 +7,23 @@ export function chartViewport(baseW,baseH,level,cx=.5,cy=.5){
  return {x,y,w,h,cx:(x+w/2)/baseW,cy:(y+h/2)/baseH};
 }
 
+export function chartLabels(nodes,view,mode,scale){
+ if(mode==='off')return [];
+ const visible=nodes.filter(n=>n.x>=view.x&&n.x<=view.x+view.w&&n.y>=view.y&&n.y<=view.y+view.h);
+ const candidates=visible.filter(n=>mode==='on'||scale>=1.5||n.active).sort((a,b)=>Number(b.active)-Number(a.active)||b.degree-a.degree);
+ const boxes=[],out=[],space=1;
+ const inside=([x,y,w,h])=>x>=view.x+space&&y>=view.y+space&&x+w<=view.x+view.w-space&&y+h<=view.y+view.h-space;
+ const overlap=(a,b)=>a[0]<b[0]+b[2]+space&&a[0]+a[2]+space>b[0]&&a[1]<b[1]+b[3]+space&&a[1]+a[3]+space>b[1];
+ for(const n of candidates){
+  const size=n.active?9:8,w=Math.max(9,[...n.text].length*size*.58),h=size+2;
+  const choices=[[n.x-w/2,n.y+5,w,h],[n.x-w/2,n.y-h-5,w,h],[n.x+5,n.y-h/2,w,h],[n.x-w-5,n.y-h/2,w,h]];
+  const b=choices.find(b=>inside(b)&&!boxes.some(o=>overlap(b,o))&&!visible.some(o=>o!==n&&overlap(b,[o.x-2,o.y-2,4,4])));
+  if(!b)continue;
+  boxes.push(b);out.push({...n,size,lx:b[0]+b[2]/2,ly:b[1]+size});
+ }
+ return out;
+}
+
 const whole=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const edge=(a,b)=>[a,b].sort().join('|');
 export function atlas(west,east=null){
