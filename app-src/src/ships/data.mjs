@@ -1423,7 +1423,7 @@ export const catalog = {
      "qty": 1
     }
    ],
-   "note": "The listed fittings leave 1 free Power. The example prints 0. The builder separates the 16 torpedoes (Cr 40,000) from the construction subtotal."
+   "note": "The listed fittings leave 1 free Power. The example prints 0. Of the 16 torpedoes, 4 are included with the launcher and 12 cost Cr 30,000 separately (p. 102)."
   },
   {
    "id": "bulk-freighter",

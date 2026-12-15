@@ -23,7 +23,8 @@
  <details class="card" open><summary>01 · Hull and crew</summary><div class="detail-content fields">
  <div class="field"><label for="name">Ship name</label><input id="name" maxlength="120"></div>
  <div class="field"><label for="hull">Hull</label><select id="hull"></select></div>
- <div class="field"><label for="crew">People aboard</label><input id="crew" type="number" min="0" max="100000" step="1"></div>
+ <div class="field"><label for="crew">Total crew (including robots)</label><input id="crew" type="number" min="0" max="100000" step="1"></div>
+ <div class="field"><label for="robots">Basic robot crew</label><input id="robots" type="number" min="0" max="100000" step="1"></div>
  </div></details>
  <details class="card" open><summary>02 · Install components</summary><div class="detail-content">
  <div class="catalog">
@@ -31,10 +32,20 @@
  <div class="field"><label for="part">Component</label><select id="part"></select></div>
  <button id="add" class="button">Add component</button>
  </div>
- <p id="preview" class="hint"></p>
+ <p id="preview" class="hint"></p><label class="hint"><input type="checkbox" id="oversize"> Show next-class components (require Oversized Mountings)</label>
  <div id="parts"></div>
  </div></details>
- <details class="card"><summary>03 · Calculation and edit audit</summary><div id="audit" class="detail-content"></div></details>
+ <details class="card" id="mods-panel"><summary>03 · Ship modifications <span id="mod-count"></span></summary><div class="detail-content">
+ <p>Revised Edition, pp. 108–109. Mods are separate from fittings. Select <strong>Power Trunk Streamlining</strong> to trade free Mass for Power.</p>
+ <div class="catalog"><div class="field"><label for="mod-kind">Modification</label><select id="mod-kind"></select></div><button type="button" id="add-mod" class="button">Add modification</button></div>
+ <p id="mod-preview" class="hint"></p>
+ <details><summary>Engineer and maintenance (optional)</summary><div class="fields">
+ <label class="field">Engineer Fix<input id="mod-fix" type="number" min="0" max="4" step="1" placeholder="Unknown"></label>
+ <label class="field">Available Maintenance<input id="mod-upkeep" type="number" min="0" max="100" step="1" placeholder="Unknown"></label>
+ </div></details>
+ <div id="mods"></div>
+ </div></details>
+ <details class="card"><summary>04 · Calculation and edit audit</summary><div id="audit" class="detail-content"></div></details>
  </div>
  <aside class="card live" aria-label="Live ship sheet" id="live"></aside>
 </div>

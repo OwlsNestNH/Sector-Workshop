@@ -15,8 +15,8 @@ fs.writeFileSync(path.join(hub,'creator.html'),creator.replace('<!-- HUB LINK --
 
 for (const [input,output] of [
  ['shipyard.html','shipyard.html'],['shipyard.css','shipyard.css'],['shipyard.mjs','shipyard.mjs'],
- ['store.mjs','ships-store.mjs'],['engine.mjs','ships-engine.mjs'],['data.mjs','ships-data.mjs'],
+ ['store.mjs','ships-store.mjs'],['engine.mjs','ships-engine.mjs'],['data.mjs','ships-data.mjs'],['mods.mjs','ships-mods.mjs'],
 ]){
- const text=read('ships/'+input).replaceAll("'./engine.mjs'","'./ships-engine.mjs'").replaceAll("'./data.mjs'","'./ships-data.mjs'");
+ const text=read('ships/'+input).replaceAll("'./engine.mjs'","'./ships-engine.mjs'").replaceAll("'./data.mjs'","'./ships-data.mjs'").replaceAll("'./mods.mjs'","'./ships-mods.mjs'");
  fs.writeFileSync(path.join(hub,output),text.replaceAll("'./store.mjs'","'./ships-store.mjs'"));
 }

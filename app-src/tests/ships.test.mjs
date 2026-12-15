@@ -47,7 +47,7 @@ test('workshop fractional marked mass rounds up at each install',()=>{
 });
 test('ordnance includes built-in capacity and extra magazine Mass',()=>{
  const x=componentTerms(p('fractal-impact-charge'),h('free-merchant'),{qty:2,ammo:17});
- assert.deepEqual([x.clip,x.ammoMass,x.mass,x.ammoCost],[8,1,3,8500]);
+ assert.deepEqual([x.clip,x.ammoMass,x.mass,x.ammoCost],[8,1,3,500]);
 });
 test('crew endurance and minimums are independent of hull design budgets',()=>{
  const d=blank();d.crew=6;d.items=[{id:'extended-life-support',qty:2},{id:'extended-stores',qty:1}];
@@ -147,4 +147,96 @@ test('all single-component options across all hulls return finite budgets and ch
   if(listed)valid++;else invalid++;
  }
  assert.deepEqual([valid,invalid],[660,216]);
+});
+
+test('all eighteen p. 109 mod entries are unique and selectable',async()=>{
+ const {shipMods}=await import('../src/ships/mods.mjs');
+ assert.equal(shipMods.length,18);
+ assert.equal(new Set(shipMods.map(m=>m.id)).size,18);
+ const ids=['cargo-efficiency','compact-magazines','drill-velocity','emergency-drill','emergency-thruster','engine-optimization','eternal-reactor','extended-mass','low-emissions','nemesis-tracker','oversized-mountings','power-trunk','q-ship','regenerative-armor','reinforced-armor','specialized-mountings','volley-capacitors','weapon-overcharge'];
+ assert.deepEqual(shipMods.map(m=>m.id).sort(),ids.sort());
+ for(const m of shipMods){
+  const d=blank('free-merchant');
+  d.items=[{id:'multifocal-laser',qty:1},{id:'hydroponic-production',qty:1}];
+  d.mods=[{id:m.id,mode:'retrofit',amount:1,fix:2,target:m.id==='oversized-mountings'?1:0}];
+  const r=calculate(readDraft(d));
+  assert.equal(r.mods.rows[0].issue,undefined,m.id);
+  assert.equal(r.mods.rows[0].cost,500000*m.percent/100,m.id);
+ }
+});
+test('Free Merchant can regain four power by trading two of three free mass',()=>{
+ const d=template('free-merchant');
+ for(const id of ['workshop','drive-2-upgrade'])installComponent(d,id);
+ d.items.find(x=>x.id==='cargo-space').qty=2;
+ const before=calculate(d);
+ assert.deepEqual([before.totals.power,before.totals.mass],[-3,3]);
+ d.mods=[{id:'power-trunk',amount:2,mode:'retrofit'}];
+ const after=calculate(readDraft(JSON.parse(JSON.stringify(d))));
+ assert.deepEqual([after.totals.power,after.totals.mass,after.mods.a.cost,after.mods.a.pretech,after.mods.a.maintenance],[1,1,50000,1,1]);
+ assert.ok(!after.warn.some(x=>x.includes('over budget')));
+});
+test('specialized mounts close the three-power gap without reducing cargo',()=>{
+ const d=template('free-merchant');
+ for(const id of ['workshop','drive-2-upgrade'])installComponent(d,id);
+ d.items.find(x=>x.id==='cargo-space').qty=5;
+ d.mods=[{id:'specialized-mountings',target:d.items.findIndex(x=>x.id==='multifocal-laser'),mode:'retrofit'}];
+ const r=calculate(readDraft(d));
+ assert.deepEqual([r.totals.power,r.totals.mass,r.totals.cargo,r.mods.a.pretech,r.mods.a.cost],[0,0,100,0,50000]);
+});
+test('retrofits and rebuilds charge per install, track required Fix and do not silently clip invalid trade amounts',()=>{
+ const d=blank();
+ d.mods=[{id:'power-trunk',amount:2},{id:'power-trunk',amount:1,mode:'rebuild'},{id:'power-trunk',amount:6}];
+ d.modEngineer={fix:0,maintenance:0};
+ const r=calculate(readDraft(d));
+ assert.deepEqual([r.mods.a.power,r.mods.a.mass,r.mods.a.cost,r.mods.a.pretech,r.mods.a.maintenance,r.mods.a.integrated],[6,-3,300000,3,1,1]);
+ assert.match(r.warn.join(),/amount from 1 to 5/);
+ assert.match(r.warn.join(),/Maintenance capacity/);
+ assert.match(r.warn.join(),/twice/);
+});
+test('oversized fitting is limited to an eligible target on the next class',()=>{
+ const d=blank();d.items=[{id:'hydroponic-production',qty:1}];
+ assert.match(calculate(d).warn.join(),/not compatible/);
+ d.mods=[{id:'oversized-mountings',target:0}];
+ assert.doesNotMatch(calculate(readDraft(d)).warn.join(),/not compatible/);
+ d.items[0].qty=2;
+ assert.match(calculate(readDraft(d)).warn.join(),/one oversized/);
+ d.hull='strike-fighter';
+ assert.match(calculate(readDraft(d)).warn.join(),/choose an eligible/);
+});
+test('editing and removing components never silently retargets a mod',async()=>{
+ const {removeComponent}=await import('../src/ships/engine.mjs');
+ const d=blank();d.items=[{id:'cargo-space',qty:1},{id:'multifocal-laser',qty:1},{id:'sandthrower',qty:1}];
+ d.mods=[{id:'specialized-mountings',target:1}];
+ removeComponent(d,0);assert.equal(d.mods[0].target,0);
+ removeComponent(d,0);assert.equal(d.mods[0].target,null);
+ assert.match(calculate(readDraft(d)).warn.join(),/choose an eligible/);
+});
+test('compact magazines, cargo, speed, armor and drill mods update the appropriate stats',()=>{
+ const d=blank('heavy-frigate');d.items=[{id:'torpedo-launcher',qty:1,ammo:9},{id:'cargo-space',qty:1},{id:'drive-3-upgrade',qty:1}];
+ const before=calculate(d);
+ d.mods=[{id:'compact-magazines'},{id:'cargo-efficiency'},{id:'engine-optimization'},{id:'reinforced-armor',fix:3},{id:'regenerative-armor'},{id:'drill-velocity'}];
+ const after=calculate(readDraft(d));
+ assert.equal(after.rows[0].clip,before.rows[0].clip*2);
+ assert.equal(after.rows[0].includedAmmo,before.rows[0].includedAmmo);
+ assert.equal(after.rows[0].ammoCost,before.rows[0].ammoCost);
+ assert.deepEqual([after.totals.cargo,after.totals.speed,after.totals.armor,after.totals.drive,after.totals.drillRating],[before.totals.cargo*2,before.totals.speed+1,before.totals.armor+8,'Spike 3',4]);
+});
+test('new launchers come loaded; only additional ordnance is charged',()=>{
+ const d=blank('heavy-frigate');
+ installComponent(d,'torpedo-launcher');
+ let r=calculate(readDraft(d)).rows[0];assert.deepEqual([r.rounds,r.includedAmmo,r.ammoCost,r.ammoMass],[4,4,0,0]);
+ d.items[0].ammo=5;
+ r=calculate(readDraft(d)).rows[0];assert.deepEqual([r.rounds,r.includedAmmo,r.ammoCost,r.ammoMass],[5,4,2500,1]);
+ d.items[0].ammo=0;assert.equal(calculate(readDraft(d)).rows[0].rounds,0);
+});
+test('automation crew cost, stores and supervisor validation follow p. 96',()=>{
+ const d=blank();d.crew=6;d.robots=5;
+ assert.match(calculate(readDraft(d)).warn.join(),/Install Automation Support/);
+ installComponent(d,'automation-support');
+ const r=calculate(readDraft(d));
+ assert.deepEqual([r.totals.robotCost,r.totals.paidCrew,r.totals.pay,r.totals.stores],[5000,1,36500,12]);
+ d.crew=7;d.robots=1;
+ assert.doesNotMatch(calculate(readDraft(d)).warn.join(),/operating range/);
+ d.crew=6;d.robots=6;
+ assert.match(calculate(readDraft(d)).warn.join(),/overseer/);
 });
