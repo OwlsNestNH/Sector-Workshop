@@ -52,7 +52,7 @@ for(const name of ['crew.html','crew.css','crew.mjs','crew-engine.mjs']){
 }
 fs.writeFileSync(path.join(hub,'crew-character.js'),['data.js','engine.js','storage.js'].map(read).join('\n;\n'));
 
-for(const name of ['navigation.html','navigation.css','navigation.mjs','nav-engine.mjs']){
- const content=read('navigation/'+name).replaceAll("'../ships/store.mjs'","'./ships-store.mjs'").replaceAll("'../ships/engine.mjs'","'./ships-engine.mjs'").replaceAll('../sectors/','./');
+for(const name of ['navigation.html','navigation.css','navigation.mjs','nav-engine.mjs','itinerary-share.mjs']){
+ const content=read('navigation/'+name).replaceAll("'../ships/store.mjs'","'./ships-store.mjs'").replaceAll("'../ships/engine.mjs'","'./ships-engine.mjs'").replaceAll('../sectors/','./').replaceAll('../worlds/','./');
  fs.writeFileSync(path.join(hub,name),content);
 }

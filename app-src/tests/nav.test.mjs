@@ -66,3 +66,36 @@ test('fewest drills and speed remain valid on every ordered synthetic pair and d
   if(quick){assert.ok(quick.days<=few.days);assert.ok(few.legs.length<=quick.legs.length);}
  }
 });
+
+import {itineraryStops,playerItinerary} from '../src/navigation/itinerary-share.mjs';
+import {briefingFragment,readBriefing} from '../src/worlds/briefing-share.mjs';
+function playerFixture(){
+ const p=plot(map,{...o,stops:['0:Port'],fuelPolicy:'assume'});
+ return {...p,rawFuel:'SECRET FUEL',gmNotes:'SECRET GM NOTES',mapName:'SECRET MAP',
+  legs:p.legs.map(l=>({...l,rawFuel:'SECRET FUEL',from:{...l.from,notes:'SECRET STOP NOTE'},to:{...l.to,notes:'SECRET ARRIVAL NOTE'}}))};
+}
+test('player share is dark by default and does not encode hidden worlds, fuel or GM data',()=>{
+ const route=playerFixture(),t=playerItinerary(route);
+ assert.match(t,/Departure → Stop 1/);assert.match(t,/Destination/);assert.match(t,/15 drill days/);
+ assert.doesNotMatch(t,/Origin|Port|Rim|End|SECRET|0404|0:|Refuel before|Fuel burned/i);
+ assert.match(t,/some fuel availability is not verified/);
+ const url=briefingFragment(t);
+ assert.equal(readBriefing(url),t);
+});
+test('only individually revealed names enter the link; provisional details need a second opt-in',()=>{
+ const route=playerFixture();assert.equal(itineraryStops(route).length,route.legs.length+1);
+ const preview=playerItinerary(route,{reveal:[true,true],fuelPlan:true});
+ assert.match(preview,/Origin → Port/);assert.match(preview,/Refuel before departing Port/);
+ assert.doesNotMatch(preview,/Rim|End|SECRET|Confirm fuel before departing|loads on arrival/);
+ const later=playerItinerary(route,{reveal:[false,false,true],fuelPlan:true,provisional:true});
+ assert.match(later,/Confirm fuel before departing Rim/);assert.doesNotMatch(later,/Origin|Port|End|SECRET/);
+ const invalid=playerItinerary(route,{provisional:true});
+ assert.doesNotMatch(invalid,/Confirm fuel before departing/);
+ assert.equal(readBriefing(briefingFragment(preview)),preview);
+});
+test('player text notes the trim assumption and does not reinterpret marks or coordinates',()=>{
+ const route=plot(map,{...o,fuelPolicy:'assume',trim:true});
+ assert.match(playerItinerary(route),/successful course trimming/);
+ assert.doesNotMatch(playerItinerary(route),/rutter|unmarked|sector edge|W-|E-/i);
+ assert.throws(()=>playerItinerary(null),/Plot a route first/);
+});

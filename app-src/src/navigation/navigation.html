@@ -18,8 +18,21 @@
 </form>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="display">
-<section class="card" aria-labelledby="itinerary-heading"><div class="head"><div><p class="eyebrow">FLIGHT PLAN</p><h2 id="itinerary-heading">Itinerary</h2></div><button id="rules-button" class="button quiet" type="button">Rules notes</button></div><div id="result"><p>Choose a ship and two systems, then plot a route.</p></div></section>
+<section class="card" aria-labelledby="itinerary-heading"><div class="head"><div><p class="eyebrow">FLIGHT PLAN</p><h2 id="itinerary-heading">Itinerary</h2></div><button id="rules-button" class="button quiet" type="button">Rules notes</button></div><div id="result"><p>Choose a ship and two systems, then plot a route.</p></div>
+<button type="button" class="button quiet" id="share-itinerary" hidden>Preview player itinerary</button></section>
 <section class="card map-card" aria-labelledby="chart-heading"><p class="eyebrow">ASTROGATION CHART</p><h2 id="chart-heading">Sector map</h2><div id="chart"><p>Your selected map will appear here.</p></div><p class="quiet-text">Green lines show the plotted itinerary. W/E identify maps only when you pair two sectors.</p></section>
 </div></main>
 <dialog id="rules"><form method="dialog"><button class="button quiet">Close</button></form><p class="eyebrow">REVISED EDITION</p><h2>Spike drill planning</h2><p><strong>Range and time (pp. 110–111).</strong> Count sector hexes. A leg must fit the drive rating. Transit is six days per hex divided by that rating. If a trim succeeds, increase only the divisor by one; maximum range is unchanged.</p><p><strong>Fuel (pp. 97, 110–111).</strong> Each spike drill uses one load, regardless of length. Fuel Bunkers add capacity. Port availability and possible scooping are table decisions. Refuel and in-system travel time are not included.</p><p><strong>Rutters (p. 111).</strong> A map line records a marked route, not the existence, freshness, or quality of course data. Unmarked legs need special attention. This planner does not resolve checks or hazards.</p></dialog>
+<dialog id="itinerary-dialog" aria-labelledby="itinerary-title">
+<form method="dialog"><button class="button quiet">Close preview</button></form>
+<p class="eyebrow">PLAYER SHARE</p><h2 id="itinerary-title">Preview player itinerary</h2>
+<p>Names start hidden. Reveal only the stops players should know. The link contains the preview below, not the map or your GM notes.</p>
+<fieldset><legend>Reveal stop names</legend><div id="share-stops"></div></fieldset>
+<div class="share-flags"><label><input type="checkbox" id="share-fuel"> Include fuel usage and confirmed refuels</label><label><input type="checkbox" id="share-provisional" disabled> Include unconfirmed refuel details</label></div>
+<p class="quiet-text">The link is a snapshot. Anyone with it can read the preview. Later edits won't update links already copied.</p>
+<h3>What players will see</h3><pre id="itinerary-preview"></pre>
+<button type="button" class="button" id="make-itinerary-link">Create player link</button>
+<div id="itinerary-link-row" hidden><label for="itinerary-link">Player link</label><input id="itinerary-link" type="text" readonly spellcheck="false"><div class="actions"><button type="button" class="button quiet" id="copy-itinerary">Copy link</button><a class="button quiet" id="open-itinerary" target="_blank" rel="noopener noreferrer">Open player view</a></div></div>
+<p role="status" aria-live="polite" id="share-status"></p>
+</dialog>
 <footer class="foot"><div class="wrap"><p>Sector Workshop · Unofficial fan tool for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement.</p></div></footer></body></html>

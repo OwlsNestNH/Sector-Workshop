@@ -1,3 +1,5 @@
+import {itineraryStops,playerItinerary} from './itinerary-share.mjs';
+import {briefingFragment} from '../worlds/briefing-share.mjs';
 import {atlas,deriveShip,drill,plot} from './nav-engine.mjs';
 import * as shipEngine from '../ships/engine.mjs';
 import {openStore} from '../ships/store.mjs';
@@ -86,10 +88,10 @@ function chart(){
  q('chart').replaceChildren(svg);
 }
 function reset(){
- route=null;q('result').innerHTML='<p>'+(map?'Choose a ship and two systems, then plot a route.':'Save a sector in Sector Creator, then return here.')+'</p>';chart();status();save();
+ discardShare();route=null;q('result').innerHTML='<p>'+(map?'Choose a ship and two systems, then plot a route.':'Save a sector in Sector Creator, then return here.')+'</p>';chart();status();save();
 }
 function plan(){
- route=null;
+ discardShare();route=null;
  const from=q('from').value,to=q('to').value;
  try{
   if(!map)throw Error('Save a map in Sector Creator first.');
@@ -112,10 +114,55 @@ function plan(){
       '<p>'+l.hexes+' hex · '+num(l.days)+' days · '+l.departure+' → '+l.arrival+' fuel'+(l.border?' · crosses sector edge':'')+'</p>'+
       (l.refuel?'<p class="'+(l.assumedRefuel?'warn':'')+'">'+(l.assumedRefuel?'Confirm refueling':'Refuel')+' at '+esc(l.from.name)+' before departure.</p>':'')+
       '<details class="leg-more"><summary>Leg math &amp; rules · pp. 110–111</summary><p>6 days × '+l.hexes+' ÷ '+route.speed+' = '+num(l.days)+' days. '+l.hexes+' ≤ '+route.rate+' hex range. One full load used. '+(l.marked?'Marked Sector Creator route; verify the rutter.':'No route marking; rutter not verified.')+'</p></details></li>').join('')+'</ol>';
+   q('share-itinerary').hidden=false;
    status('Route plotted. Fuel and saves were not changed.');
   }
   chart();save();
  }catch(e){q('result').innerHTML='<p>No route to display.</p>';chart();status(e.message,true);save();}
+}
+function hideLink(){
+ q('itinerary-link-row').hidden=true;q('itinerary-link').value='';
+ q('open-itinerary').removeAttribute('href');q('share-status').textContent='';
+}
+function discardShare(){
+ q('share-itinerary').hidden=true;hideLink();
+ if(q('itinerary-dialog').open)q('itinerary-dialog').close();
+}
+function refreshPreview(){
+ hideLink();
+ const fuelPlan=q('share-fuel').checked, provisional=q('share-provisional');
+ provisional.disabled=!fuelPlan||!route.legs.some(l=>l.assumedRefuel);
+ if(provisional.disabled)provisional.checked=false;
+ const reveal=Array.from(q('share-stops').querySelectorAll('input'),x=>x.checked);
+ q('itinerary-preview').textContent=playerItinerary(route,{reveal,fuelPlan,provisional:provisional.checked});
+}
+function previewShare(){
+ if(!route)return;
+ q('share-fuel').checked=false;q('share-provisional').checked=false;
+ const stops=itineraryStops(route);
+ const seen=new Set();
+ q('share-stops').replaceChildren(...stops.map((w,i)=>{
+  const l=document.createElement('label'),cb=document.createElement('input');
+  cb.type='checkbox';cb.dataset.world=w.id;
+  const prefix=i===0?'Departure':i===stops.length-1?'Destination':'Stop '+i;
+  const suffix=seen.has(w.id)?' (return visit)':'';seen.add(w.id);
+  l.append(cb,document.createTextNode(prefix+': '+w.name+suffix));return l;
+ }));
+ refreshPreview();q('itinerary-dialog').showModal();
+}
+function makeLink(){
+ if(!route||!q('itinerary-dialog').open)return;
+ try{
+  const base=new URL('player-briefing.html',location.href);
+  base.hash=briefingFragment(q('itinerary-preview').textContent);
+  q('itinerary-link').value=base.href;q('open-itinerary').href=base.href;
+  q('itinerary-link-row').hidden=false;q('share-status').textContent='Player link ready. It contains the preview above.';
+ }catch(e){q('share-status').textContent=e.message.replace('or use Download player briefing','by revealing fewer stop names');}
+}
+async function copyLink(){
+ const input=q('itinerary-link'), url=input.value;if(!url)return;
+ try{await navigator.clipboard.writeText(url);if(input.value===url)q('share-status').textContent='Player link copied.';}
+ catch{if(input.value===url){input.focus();input.select();q('share-status').textContent='Link selected. Copy it with Ctrl+C or Command+C.';}}
 }
 function start(){
  load();
@@ -140,6 +187,12 @@ function start(){
   q('stop-count').textContent='('+map.worlds.filter(w=>confirmed.has(sectorStop(w))).length+')';reset();
  });
  q('rules-button').addEventListener('click',()=>q('rules').showModal());
+ q('share-itinerary').addEventListener('click',previewShare);
+ q('itinerary-dialog').addEventListener('change',e=>{
+  if(e.target.type==='checkbox'&&route)refreshPreview();
+ });
+ q('make-itinerary-link').addEventListener('click',makeLink);
+ q('copy-itinerary').addEventListener('click',copyLink);
  window.addEventListener('storage',e=>{if(e.key===null||e.key?.startsWith('sector-workshop-sector-')||e.key?.startsWith('sector-workshop-shipyard-')){sources();reset();}});
 }
 try{start()}catch(err){status('Could not open the planner: '+err.message,true);}
