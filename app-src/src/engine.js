@@ -10,13 +10,18 @@ const heroicArray=[18,14,13,12,10,9], heroicPage='pp. 274–275';
 const heroNames=['Expert','Psychic','Warrior'];
 const heroicClasses=[...heroNames,'Expert / Psychic / Warrior',...heroNames.flatMap(full=>heroNames.filter(p=>p!==full).map(part=>full+' + Partial '+part))];
 const isHero=s=>s.rulesMode==='heroic';
-const arrayFor=s=>isHero(s)?heroicArray:D.array;
+const isAI=s=>s.trueAI===true;
+const aiPage='p. 285',aiRules='pp. 285–288';
+const aiArray=[10,10,10,14,12,9];
+const arrayFor=s=>isAI(s)?aiArray:isHero(s)?heroicArray:D.array;
+const rollAttrs=s=>isAI(s)?D.attrs.slice(3):D.attrs;
+const aiClasses=s=>['True AI','Expert / True AI','True AI / Warrior',...(s.ai.allowPsychic?['Psychic / True AI']:[])];
 const magicNames=['Adept','Arcanist','Magister'];
 const hasMagic=s=>s.spaceMagic===true;
 const allRoles=[...heroNames,...magicNames].sort();
 const pairs=allRoles.flatMap((x,i)=>allRoles.slice(i+1).map(y=>x+' / '+y));
 const triples=allRoles.flatMap((x,i)=>allRoles.slice(i+1).flatMap((y,j)=>allRoles.slice(i+j+2).map(z=>x+' / '+y+' / '+z)));
-const classesFor=s=>!hasMagic(s)?(isHero(s)?heroicClasses:D.classes):isHero(s)?
+const classesFor=s=>isAI(s)?aiClasses(s):!hasMagic(s)?(isHero(s)?heroicClasses:D.classes):isHero(s)?
  [...allRoles,...triples,...allRoles.flatMap(x=>allRoles.filter(y=>y!==x).map(y=>x+' + Partial '+y))]:[...allRoles,...pairs];
 const skillList=s=>hasMagic(s)?[...D.skills,'Magic'].sort():D.skills;
 const focusPage='pp. 272–273';
@@ -24,6 +29,7 @@ const spellPages={Arcanist:'pp. 268–269',Magister:'p. 269',Adept:'pp. 270–27
 function focusAllowed(s,slot,name){
  const kind=has(D.foci,name)&&D.foci[name][0],roles=archetypes(s.className);
  if(!kind)return false;
+ if(isAI(s)&&name==='Wild Psychic Talent'&&!s.ai.allowPsychic)return false;
  if(name==='Psychic Training'&&!roles.includes('Psychic')||name==='Wild Psychic Talent'&&roles.includes('Psychic'))return false;
  if(kind!=='arcane')return slot==='General focus'||slot==='Expert bonus'&&kind==='general'||slot==='Warrior bonus'&&kind==='combat';
  if(!hasMagic(s)||!['General focus','Arcane bonus'].includes(slot))return false;
@@ -42,12 +48,13 @@ function focusAllowed(s,slot,name){
 const magicFields=['Arcanist-list','Magister-list','Adept-tradition','Adept-invocations','Adept-fray','limited-0','limited-1','imprinted','cross','Arcanist-prepared','Magister-atwill',...['Arcanist','Magister'].flatMap(n=>[0,1,2,3].map(i=>n+'-spell-'+i))];
 const archetypes=c=>c?c.includes(' + Partial ')?c.split(' + Partial '):c.split(' / '):[];
 const heroicSum=(g,hero)=>sum(g)-(hero?Math.min(...g):0);
-const scoreGroup=s=>isHero(s)?4:3;
+const scoreGroup=s=>isHero(s)&&!isAI(s)?4:3;
 const matches=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((n,i)=>n===b[i]);
-const assignedTotals=(s)=>s.attrDice?s.attrDice.map(g=>heroicSum(g,isHero(s))):s.attrTotals;
-const frayFor=s=>!isHero(s)?[]:archetypes(s.className).map(role=>({role,sides:{Expert:6,Psychic:4,Warrior:8,Arcanist:4,Magister:4,Adept:s.magic?.text['Adept-fray']==='Martial'?6:4}[role],worthy:role==='Psychic'||magicNames.includes(role)}));
+const assignedTotals=(s)=>s.attrDice?s.attrDice.map(g=>heroicSum(g,scoreGroup(s)===4)):s.attrTotals;
+const frayFor=s=>!isHero(s)?[]:archetypes(s.className).map(role=>({role,sides:{'True AI':s.className==='True AI'?6:0,Expert:6,Psychic:4,Warrior:8,Arcanist:4,Magister:4,Adept:s.magic?.text['Adept-fray']==='Martial'?6:4}[role],worthy:role==='Psychic'||magicNames.includes(role)})).filter(f=>f.sides);
 function classLabel(s){
  if(!s.className)return 'No class yet';
+ if(isAI(s))return s.className==='True AI'?(isHero(s)?'Heroic True AI':'True AI'):'Adventurer · '+s.className;
  if(!isHero(s))return s.className.includes(' / ')?'Adventurer · '+s.className:s.className;
  if(s.className.includes(' + Partial '))return 'Heroic Adventurer · '+s.className;
  if(s.className.includes(' / '))return 'Heroic Adventurer · three partial classes';
@@ -62,11 +69,11 @@ const pages={
  psionics:'pp. 29–43',hp:'pp. 5, 17–18, 24',equipment:'pp. 24–25, 61, 64–70'
 };
 function initial(id=uid(),at=new Date().toISOString(),options={}){
- const magic=options.spaceMagic===true,hero=options.heroic===true,base=hero?heroicArray:D.array;
- return {version:1,id,createdAt:at,...(magic?{spaceMagic:true,magic:{healing:false,adeptEffort:false,text:{}}}:{}),...(hero?{rulesMode:'heroic',attrOrder:[0,1,2,3,4,5]}:{}),identity:{name:'',goal:'',homeworld:'',languages:'Common',notes:''},
+ const ai=options.trueAI===true,magic=options.spaceMagic===true,hero=options.heroic===true,base=ai?aiArray:hero?heroicArray:D.array;
+ return {version:1,id,createdAt:at,...(ai?{trueAI:true,ai:{armature:'',affinity:false,selfDestruct:false,allowPsychic:false,backup:'',location:'',purpose:'',node:0,freeRoutine:'',dice:null,totals:null}}:{}),...(magic?{spaceMagic:true,magic:{healing:false,adeptEffort:false,text:{}}}:{}),...(hero?{rulesMode:'heroic',attrOrder:[0,1,2,3,4,5]}:{}),identity:{name:'',goal:'',homeworld:'',languages:'Common',notes:''},
  abilityMode:'array',base:[...base],attrDice:null,attrTotals:null,boost:'',background:'',backgroundMode:'quick',rolls:[null,null,null],
- className:'',picks:{},foci:['','',''],equipmentMode:'pack',pack:'',creditsDice:null,purchases:[],
- placements:{},armor:'auto',shield:'auto',grenadeSkill:'Shoot',hpDie:null,audit:[{at,action:'New character'+(hero?' · Heroic Characters':'')+(magic?' · Space Magic':''),source:[hero?heroicPage:'',magic?'pp. 266–273':''].filter(Boolean).join(', '),changes:[...(hero?[{field:'rulesMode',before:'core',after:'heroic'}]:[]),...(magic?[{field:'spaceMagic',before:false,after:true}]:[])],dice:null}]};
+ className:ai?'True AI':'',picks:{},foci:['','',''],equipmentMode:'pack',pack:'',creditsDice:null,purchases:[],
+ placements:{},armor:'auto',shield:'auto',grenadeSkill:'Shoot',hpDie:null,audit:[{at,action:'New character'+(hero?' · Heroic Characters':'')+(magic?' · Space Magic':'')+(ai?' · True AI':''),source:[hero?heroicPage:'',magic?'pp. 266–273':'',ai?aiRules:''].filter(Boolean).join(', '),changes:[...(hero?[{field:'rulesMode',before:'core',after:'heroic'}]:[]),...(magic?[{field:'spaceMagic',before:false,after:true}]:[]),...(ai?[{field:'trueAI',before:false,after:true}]:[])],dice:null}]};
 }
 function dices(v,count,sides){
  if(!Array.isArray(v)||v.length!==count||v.some(n=>!integer(n,1,sides)))throw Error('Enter '+count+' separate d'+sides+' result'+(count===1?'':'s')+'.');
@@ -107,10 +114,11 @@ function compute(s){
  const backgroundRolls=[null,null,null];
  const hero=isHero(s), full=s.className.includes(' + Partial ')?s.className.split(' + Partial ')[0]:allRoles.includes(s.className)?s.className:null, standaloneHero=hero&&s.className===full, fullPsi=full==='Psychic';
  const classes=archetypes(s.className),war=classes.includes('Warrior'),expert=classes.includes('Expert'),psi=classes.includes('Psychic');
+ const ai=isAI(s),unit=ai&&has(D.armatures,s.ai.armature)?D.armatures[s.ai.armature]:null,spend=ai&&s.ai.affinity&&unit?1:0;
  const magic=hasMagic(s),arc=classes.includes('Arcanist'),mag=classes.includes('Magister'),adept=classes.includes('Adept'),pool=skillList(s);
- const attrPage=hero?'p. 274':pages.attributes, classPage=hero?'p. 275':pages.class, canBoost=!hero||!s.base.includes(18);
- const replaceWith=hero?18:14;
- const attrs=s.base.map((n,i)=>canBoost&&s.abilityMode==='rolled'&&s.boost===D.attrs[i]?replaceWith:n);
+ const attrPage=ai?aiPage:hero?'p. 274':pages.attributes, classPage=ai?'p. 287':hero?'p. 275':pages.class, canBoost=ai?s.base.slice(3).every(v=>v<14):!hero||!s.base.includes(18);
+ const replaceWith=hero&&!ai?18:14;
+ const attrs=s.base.map((n,i)=>i<3&&unit?(spend&&unit.aff.stats?unit.aff.stats:unit.stats)[i]:canBoost&&s.abilityMode==='rolled'&&s.boost===D.attrs[i]?replaceWith:n);
  function warn(section,msg,page,kind='required'){checks.push({section,msg,page,kind});}
  function rule(section,label,value,page){trace.push({section,label,value,page});}
  function choose(key,opts,label,page,section){
@@ -140,8 +148,17 @@ function compute(s){
  const bgNames=Object.keys(D.backgrounds);
  if(magic)rule('GM Options','Space Magic','Enabled for this draft only. Uses GM-approved lists and traditions.','pp. 266–273');
  if(hero)rule('GM Options','Rules mode','Heroic Characters (Deluxe); Core is unchanged in other drafts.',heroicPage);
+ if(ai){
+  rule('GM Options','True AI','Enabled for this draft only.',aiRules);
+  if(!s.ai.armature)warn('True AI','Choose a starting armature',aiPage);
+  if(!s.ai.purpose.trim())warn('Background','Record the AI’s original purpose',aiPage);
+  else rule('Background','Original purpose',s.ai.purpose,aiPage);
+  if(!s.ai.backup)warn('True AI','Choose what happens to the backup core',aiPage);
+  if(['Stored','Installed'].includes(s.ai.backup)&&!s.ai.location.trim())warn('True AI','Record the whereabouts of the backup core',aiPage);
+ }
  if(!s.identity.name.trim())warn('Identity','Enter a character name','p. 24');
  if(!s.identity.goal.trim())warn('Identity','Give the character a goal','pp. 3, 5');
+ if(!ai){
  if(s.abilityMode==='rolled'&&!s.attrDice&&!s.attrTotals)warn('Attributes','Roll or enter the six attribute totals',attrPage);
  if(s.abilityMode==='rolled'&&s.attrDice)rule('Attributes',hero?'4d6 keep three, assigned by roll':'Ordered 3d6 totals',
   s.attrDice.map((a,i)=>(hero?'Roll '+(i+1):D.attrs[i])+': '+a.join(' + ')+' → '+heroicSum(a,hero)).join('; '),attrPage);
@@ -154,13 +171,24 @@ function compute(s){
   if(hero&&(s.attrDice||s.attrTotals))rule('Attributes','Assigned rolls',D.attrs.map((k,i)=>k+' ← roll '+(s.attrOrder[i]+1)+' ('+s.base[i]+')').join('; '),attrPage);
   if(s.boost&&canBoost)rule('Attributes','Optional '+replaceWith,s.boost+': '+s.base[D.attrs.indexOf(s.boost)]+' → '+replaceWith+' before Growth',attrPage);
  }
+ }else{
+  if(s.abilityMode==='rolled'&&!s.ai.dice&&!s.ai.totals)warn('Attributes','Roll or enter the three mental scores',aiPage);
+  if(s.abilityMode==='array'||s.ai.dice||s.ai.totals)rule('Attributes','Mental scores',rollAttrs(s).map((n,i)=>n+' '+s.base[i+3]).join(' · '),aiPage);
+  if(s.boost&&canBoost)rule('Attributes','Optional 14',s.boost+' → 14',aiPage);
+  if(unit)rule('Attributes','Physical scores from '+s.ai.armature,D.attrs.slice(0,3).map((n,i)=>n+' '+attrs[i]).join(' · '),'p. '+unit.page);
+ }
  const bg=D.backgrounds[s.background], pg=bg?'pp. 9, '+bg.page:'p. 9';
  function skillChoice(token,key,label,options=null){
   const opts=options??(token==='Combat'?D.combat:token==='Any'?pool:token?.includes('/')?token.split('/'):null);
   const n=opts?choose(key,opts,label,pg,'Background'):token;
   return grant(n,'Background',key,pg);
  }
- if (!s.background)warn('Background','Choose or roll a background','p. 9');
+ if(ai){
+  grant('Program','Background','ai-program',aiPage);
+  grant('Fix','Background','ai-fix',aiPage);
+  for(let i=0;i<3;i++)grant(choose('ai-skill'+i,pool.filter(n=>skills[n]!==1),'Choose AI starting skill '+(i+1),aiPage,'Background'),'Background','ai-skill'+i,aiPage);
+ }
+ else if (!s.background)warn('Background','Choose or roll a background','p. 9');
  else if(s.background==='Custom'){
   for(let i=0;i<3;i++)skillChoice('Any','custom'+i,'Custom background skill '+(i+1));
   rule('Background','Custom background','Confirm the three skills with the GM.',pg);
@@ -245,7 +273,7 @@ function compute(s){
  }
  if(focus['Unique Gift']&&!s.picks.gift?.trim())warn('Foci','Describe the GM-approved Unique Gift','p. 23');
  if(focus['Unique Gift']&&s.picks.gift?.trim())rule('Foci','GM-approved Unique Gift',s.picks.gift,'p. 23');
- const hobby=choose('Hobby',pool.filter(k=>skills[k]!==1),'Pick one outside-interest skill','p. 24','Training');
+ const hobby=!ai&&choose('Hobby',pool.filter(k=>skills[k]!==1),'Pick one outside-interest skill','p. 24','Training');
  if(hobby)grant(hobby,'Training','hobby','p. 24');
  const techniques={};
  for(const [k,v] of Object.entries(psychic)){
@@ -257,14 +285,16 @@ function compute(s){
   }
  }
  const mods=Object.fromEntries(D.attrs.map((k,i)=>[k,mod(attrs[i])]));
+ if(spend&&['Omen','Sledge'].includes(s.ai.armature))mods.STR=3;
  rule('Attributes','Final modifiers',D.attrs.map((k,i)=>k+' '+attrs[i]+' ('+sig(mods[k])+')').join(', '),'p. 6');
  const arcanePenalty=arc||mag?1:0;
  const con=mods.CON,dex=mods.DEX, floor=s.hpDie===null?null:Math.max(1,s.hpDie+con-arcanePenalty), extraHP=(war?2:0)+(focus['Die Hard']?2:0);
  const heroMax=Math.ceil((6+con-arcanePenalty+(war?2:0))/2)+(focus['Die Hard']?2:0);
- const hp=hero?(s.className?heroMax:null):floor===null?null:floor+extraHP, bab=war?Math.max(0,1-arcanePenalty):0;
- if(hero&&hp!==null)rule('Hit Points','Maximum HP','Round up half of (6 '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+' '+sig(war?2:0)+' Warrior)'+(focus['Die Hard']?' +2 Die Hard focus':'')+' = '+hp,'p. 274');
+ const shellHP=unit?(spend?(unit.aff.hp??unit.hp):unit.hp):0;
+ const hp=hero?(s.className?heroMax+shellHP:null):floor===null?null:floor+extraHP+shellHP, bab=war?Math.max(0,1-arcanePenalty):0;
+ if(hero&&hp!==null)rule('Hit Points','Maximum HP','Round up half of (6 '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+' '+sig(war?2:0)+' Warrior)'+(focus['Die Hard']?' +2 Die Hard focus':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,ai?'pp. 274, 256–257, 287':'p. 274');
  else if(!hero&&hp===null)warn('Hit Points','Roll or enter the starting d6',pages.hp);
- else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+') '+sig(war?2:0)+' Warrior '+sig(focus['Die Hard']?2:0)+' Die Hard = '+hp,pages.hp);
+ else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+') '+sig(war?2:0)+' Warrior '+sig(focus['Die Hard']?2:0)+' Die Hard'+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,ai?'pp. 256–257, 287':pages.hp);
  rule('Class','Base attack bonus','Level 1 '+(war?'Warrior or Partial Warrior +1':'base +0')+(war&&arcanePenalty?' −1 casting partial':'')+' = '+sig(bab),arcanePenalty?'pp. 268–269':pages.class);
  const saves={};
  for(const [k,options] of Object.entries({Physical:['STR','CON'],Evasion:['DEX','INT'],Mental:['WIS','CHA']})){
@@ -273,12 +303,12 @@ function compute(s){
  }
  let effort=null;
  if(psi&&Object.keys(psychic).length){
-  const best=Math.max(mods.CON,mods.WIS), highest=Math.max(...Object.values(psychic));
+  const best=ai?mods.WIS:Math.max(mods.CON,mods.WIS), highest=Math.max(...Object.values(psychic));
   const refinement=psychic.Metapsionics>=1?1:0, training=focus['Psychic Training']?1:0;
   const base=Math.max(1,1+highest+best);
   const heroicEffort=standaloneHero&&fullPsi?1:0;
   effort=base+refinement+training+heroicEffort;
-  rule('Psionics','Maximum Effort','max(1, 1 + '+highest+' highest skill '+sig(best)+' best WIS/CON) '+sig(refinement)+' Refinement '+sig(training)+' Training'+(heroicEffort?' +1 Heroic Psychic':'')+' = '+effort,heroicEffort?'pp. 17, 275':'pp. 17–18, 22, 31, 34');
+  rule('Psionics','Maximum Effort','max(1, 1 + '+highest+' highest skill '+sig(best)+(ai?' WIS only) ':' best WIS/CON) ')+sig(refinement)+' Refinement '+sig(training)+' Training'+(heroicEffort?' +1 Heroic Psychic':'')+' = '+effort,ai?'pp. 285, 287':heroicEffort?'pp. 17, 275':'pp. 17–18, 22, 31, 34');
  }else if(wild){effort=focus['Wild Psychic Talent']===2?2:1;rule('Psionics','Wild Effort',String(effort),'p. 23');}
  const g=gear(s); const {owned,start,spent}=g;
  if(start===null)warn('Equipment',s.equipmentMode==='pack'?'Choose an equipment package':'Roll or enter the starting-credit dice','pp. 24–25');
@@ -291,11 +321,12 @@ function compute(s){
   const available=items.filter(carried);
   return which==='auto'?available.sort((a,b)=>b.ac-a.ac)[0]:available.find(x=>x.id===which);
  }
- const armor=equip(armors,s.armor),shield=equip(shields,s.shield);
- const defense=Math.max(armor?.ac??10,focus.Ironhide?16:10);
+ const armor=equip(armors,ai&&s.armor==='auto'?'none':s.armor),shield=equip(shields,ai&&s.shield==='auto'?'none':s.shield);
+ const shellDefense=unit?(spend?(unit.aff.ac??unit.ac):unit.ac)+(s.ai.armature==='Sledge'?-dex:0):10;
+ const defense=Math.max(armor?.ac??10,focus.Ironhide?16:10,shellDefense);
  const defended=shield?(defense>=shield.ac?defense+1:shield.ac):defense;
  const ac=defended+dex;
- rule('Final stats','Armor Class',(armor?armor.name+' '+armor.ac:'Unarmored 10')+(focus.Ironhide?' or Ironhide 16, whichever is higher':'')+(shield?' · '+shield.name+' → '+defended:'')+' '+sig(dex)+' DEX = '+ac,'pp. 22, 25, 64–65');
+ rule('Final stats','Armor Class',(unit?s.ai.armature+' shell base '+shellDefense+(armor?' or '+armor.name+' '+armor.ac+', whichever is higher':''):armor?armor.name+' '+armor.ac:'Unarmored 10')+(focus.Ironhide?' or Ironhide 16, whichever is higher':'')+(shield?' · '+shield.name+' → '+defended:'')+' '+sig(dex)+' DEX = '+ac,unit?'pp. 256–257':'pp. 22, 25, 64–65');
  if(shield)rule('Equipment','Shield caveat','AC shown where the shield applies. Primitive shields do not protect against firearms.','p. 64');
  const enc={Ready:0,Stowed:0,readyLimit:Math.floor((attrs[0]+((['Storm Armor','Field Emitter Panoply'].includes(armor?.name))?4:0))/2),stowLimit:attrs[0]+((['Storm Armor','Field Emitter Panoply'].includes(armor?.name))?4:0)};
  const items=owned.map(x=>{
@@ -307,7 +338,10 @@ function compute(s){
  });
  rule('Equipment','Encumbrance',enc.Ready+'/'+enc.readyLimit+' Readied; '+enc.Stowed+'/'+enc.stowLimit+' Stowed. Packable gear is assumed bundled when Stowed.','pp. 61, 70');
  if(enc.Ready>enc.readyLimit||enc.Stowed>enc.stowLimit)warn('Equipment','Carried gear exceeds a normal encumbrance limit. Move, bundle, or leave gear behind.','p. 61','advisory');
- const weapons=[D.catalog.Unarmed,...owned.filter(x=>x.kind==='weapon'&&carried(x))].map(template=>{
+ const omen=unit&&s.ai.armature==='Omen';
+ const internal=omen?['Large Advanced Weapon','Plasma Projector']:unit&&s.ai.armature==='Jack'&&spend?['Large Advanced Weapon','Rifle']:[];
+ if(omen)rule('Weapons','Omen armature','+4 to hit, +2 damage and Shock; installed projector does not use ammunition.','p. 257');
+ const weapons=[D.catalog.Unarmed,...internal.filter(n=>has(D.catalog,n)).map(n=>({...D.catalog[n],integral:true,mag:null})),...owned.filter(x=>x.kind==='weapon'&&carried(x))].map(template=>{
   const grenade=template.name==='Grenade', melee=!template.range;
   const w=grenade?{...template,skill:s.grenadeSkill==='Exert'?'Exert':'Shoot'}:template;
   const a=w.attrs.reduce((best,k)=>mods[k]>mods[best]?k:best,w.attrs[0]), at=mods[a];
@@ -318,10 +352,10 @@ function compute(s){
   if(w.name==='Unarmed'&&focus['Unarmed Combatant']){dmg=level>0?'1d8':'1d6';if(level>0){base=level;vs=15;}}
   if(melee&&focus['Shocking Assault']>=2){base+=2;if(!vs)vs=10;}
   if(base&&melee&&(focus['Shocking Assault']||focus['Close Combatant']>=2))vs='any';
-  const parts=dmg.split('+'),damageAdjust=Number(parts[1]??0)+at+(addSk?level:0);
-  const damage=grenade?dmg:parts[0]+(damageAdjust?sig(damageAdjust):''),hit=bab+at+skill+energy;
-  const shock=!hero&&base?Math.max(0,base+at+shockSkill):0;
-  rule('Weapons',w.name,'Hit '+sig(bab)+' BAB '+sig(at)+' '+a+' '+sig(skill)+' '+(trained?w.skill:'untrained '+w.skill)+' '+sig(energy)+' energy = '+sig(hit)+(grenade?' vs AC 10; fixed '+damage+' blast damage before target adjustments':'; damage '+dmg+' '+sig(at)+' attribute '+sig(addSk?level:0)+' skill = '+damage)+(base&&!hero?'; Shock '+shock+' vs '+(vs==='any'?'any eligible AC':'AC ≤ '+vs):''),grenade?'pp. 66–67':'pp. 5, 20–25, 67–68');
+  const parts=dmg.split('+'),damageAdjust=Number(parts[1]??0)+at+(addSk?level:0)+(omen?2:0);
+  const damage=grenade?dmg:parts[0]+(damageAdjust?sig(damageAdjust):''),hit=bab+at+skill+energy+(omen?4:0);
+  const shock=!hero&&base?Math.max(0,base+at+shockSkill+(omen?2:0)):0;
+  rule('Weapons',w.name,'Hit '+sig(bab)+' BAB '+sig(at)+' '+a+' '+sig(skill)+' '+(trained?w.skill:'untrained '+w.skill)+' '+sig(energy)+' energy'+(omen?' +4 Omen':'')+' = '+sig(hit)+(grenade?' vs AC 10; fixed '+damage+' blast damage before target adjustments':'; damage '+dmg+' '+sig(at)+' attribute '+sig(addSk?level:0)+' skill'+(omen?' +2 Omen':'')+' = '+damage)+(base&&!hero?'; Shock '+shock+' vs '+(vs==='any'?'any eligible AC':'AC ≤ '+vs):''),grenade?'pp. 66–67':'pp. 5, 20–25, 67–68');
   return {...w,hit,damage,shock,vs,attr:a,energy};
  });
  const strain=attrs[2];rule('Final stats','Maximum System Strain','CON score = '+strain,'pp. 5, 32');
@@ -373,12 +407,28 @@ function compute(s){
   if(fray.length)rule('Class','Fray options',fray.map(x=>x.role+' 1d'+x.sides+(x.worthy?' (any foe)':' (lesser foes)')).join('; ')+'; choose only one each round','pp. 275–276');
   rule('Weapons','Heroic combat','Convert personal damage and healing at the table. Shock is off. Resolve auto-stabilization and other campaign rules in play.','pp. 276–277');
  }
- return {attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls,fray,magicRows};
+ let aiProfile=null;
+ if(ai){
+  const fullAI=s.className==='True AI',core=1+Math.max(mods.INT,mods.WIS),heroBonus=hero&&fullAI?1:0,backupBonus=s.ai.backup==='Campaign excludes backups'?1:0;
+  const max=Math.max(0,core+s.ai.node+heroBonus+backupBonus),remaining=max-spend;
+  const routines=fullAI?Object.keys(D.coreRoutines):[];
+  const backup=s.ai.backup;
+  aiProfile={core,max,spend,remaining,unit,routines,heroBonus,backupBonus,shellHP};
+  rule('True AI','Maximum Processing',core+' core + '+s.ai.node+' node + '+heroBonus+' Heroic + '+backupBonus+' no-backup bonus = '+max,'pp. 286–287');
+  rule('True AI','Processing available',max+' maximum − '+spend+' Affinity = '+Math.max(0,remaining),'pp. 285–287');
+  if(core+s.ai.node+heroBonus+backupBonus<0)rule('True AI','Processing floor','Capacity cannot be spent below zero.','p. 286');
+  if(remaining<0)warn('True AI','Affinity requires one available Processing point',aiPage);
+  rule('True AI','Core Routines',routines.join(' · ')||'Partial True AI has none at level one','pp. 287–288');
+  if(s.ai.freeRoutine&&heroBonus&&routines.includes(s.ai.freeRoutine))rule('True AI','Free daily Routine',s.ai.freeRoutine,'p. 287');
+  if(backup)rule('True AI','Backup core',backup+(s.ai.location?' · '+s.ai.location:''),aiPage);
+  if(unit)rule('True AI','Armature safeguards',(s.ai.selfDestruct?'Self-destruct enabled':'No self-destruct')+' · '+(spend?'Affinity committed':'No Affinity'),aiPage);
+ }
+ return {aiProfile,attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls,fray,magicRows};
 }
 function apply(original,a,at=new Date().toISOString()){
  const s=copy(original), before=copy(original);let action='',source='',dice=null,entered=null;
  const page=(k)=>pages[k]??'';
- const hero=isHero(s), attrPage=hero?'p. 274':pages.attributes, classPage=hero?'p. 275':pages.class;
+ const ai=isAI(s),hero=isHero(s), attrPage=ai?aiPage:hero?'p. 274':pages.attributes, classPage=ai?'p. 287':hero?'p. 275':pages.class;
  function note(label,src){action=label;source=src;}
  function roll(count,sides,detail,src){
   const faces=dices(a.dice,count,sides);
@@ -394,40 +444,79 @@ function apply(original,a,at=new Date().toISOString()){
   if(s.abilityMode!==a.value){
    s.abilityMode=a.value;s.boost='';
    const scores=assignedTotals(s);
-   s.base=a.value==='array'?[...arrayFor(s)]:scores?(hero?s.attrOrder.map(i=>scores[i]):[...scores]):[10,10,10,10,10,10];
+   s.base=a.value==='array'?[...arrayFor(s)]:ai?[10,10,10,...(s.ai.dice?s.ai.dice.map(sum):s.ai.totals??[10,10,10])]:scores?(hero?s.attrOrder.map(i=>scores[i]):[...scores]):[10,10,10,10,10,10];
   }
   note('Attribute method: '+a.value,attrPage);break;
  case 'ASSIGN':
-  if(s.abilityMode!=='array'||!integer(a.index,0,5)||!arrayFor(s).includes(a.value))throw Error('Assign one score from the standard array.');
+  if(s.abilityMode!=='array'||!integer(a.index,ai?3:0,5)||!(ai?aiArray.slice(3):arrayFor(s)).includes(a.value))throw Error('Assign one score from the standard array.');
   {const j=s.base.indexOf(a.value);[s.base[a.index],s.base[j]]=[s.base[j],s.base[a.index]];}
   note('Assign '+D.attrs[a.index]+' '+a.value+' (swap)',attrPage);break;
  case 'ASSIGN_HERO_ROLL': {
   const scores=assignedTotals(s);
-  if(!hero||s.abilityMode!=='rolled'||!scores||!integer(a.index,0,5)||!integer(a.value,0,5))throw Error('Choose a recorded Heroic roll.');
+  if(ai||!hero||s.abilityMode!=='rolled'||!scores||!integer(a.index,0,5)||!integer(a.value,0,5))throw Error('Choose a recorded Heroic roll.');
   const j=s.attrOrder.indexOf(a.value),old=s.attrOrder[a.index];
   [s.attrOrder[a.index],s.attrOrder[j]]=[s.attrOrder[j],s.attrOrder[a.index]];
   s.base=s.attrOrder.map(i=>scores[i]);
   if(s.boost&&j!==a.index){if(s.boost===D.attrs[a.index])s.boost=D.attrs[j];else if(s.boost===D.attrs[j])s.boost=D.attrs[a.index];}
   note('Assign roll '+(a.value+1)+' to '+D.attrs[a.index]+' (swap with roll '+(old+1)+')',attrPage);break;
  }
+ case 'AI_DICE':
+ case 'AI_TOTALS': {
+  if(!ai||s.abilityMode!=='rolled')throw Error('Select rolled True AI attributes first.');
+  if(a.type==='AI_DICE'){
+   const f=roll(9,6,'Roll ordered True AI mental attributes',aiPage);
+   s.ai.dice=[f.slice(0,3),f.slice(3,6),f.slice(6,9)];
+   s.ai.totals=null;
+   dice.groups=s.ai.dice.map((g,i)=>({attribute:D.attrs[i+3],faces:g,total:sum(g)}));
+   s.base=[10,10,10,...s.ai.dice.map(sum)];
+  }else{
+   if(!Array.isArray(a.totals)||a.totals.length!==3||a.totals.some(n=>!integer(n,3,18)))throw Error('Enter three valid mental totals.');
+   s.ai.totals=[...a.totals];s.ai.dice=null;s.base=[10,10,10,...a.totals];
+   entered={method:'True AI: physical dice totals',scores:rollAttrs(s).map((attribute,i)=>({attribute,total:a.totals[i]}))};
+   note('Enter True AI mental totals',aiPage);
+  }
+  s.boost='';break;
+ }
+ case 'AI_OPTION': {
+  if(!ai)throw Error('True AI must be enabled.');
+  const k=a.key,v=a.value;
+  if(['affinity','selfDestruct','allowPsychic'].includes(k)&&typeof v==='boolean'){
+   if(k==='allowPsychic'&&!v&&s.className==='Psychic / True AI'){s.className='True AI';s.foci=s.foci.map(f=>f==='Psychic Training'?'':f);}
+   if(k==='affinity'&&v&&(!s.ai.armature||compute(s).aiProfile.max<1))throw Error('Select an armature and have at least one Processing point.');
+   s.ai[k]=v;
+  }else if(k==='armature'&&(v===''||has(D.armatures,v))){s.ai.armature=v;s.ai.affinity=false;}
+  else if(k==='node'&&integer(v,0,6))s.ai.node=v;
+  else if(k==='backup'&&['','Stored','Installed','None','Campaign excludes backups'].includes(v))s.ai.backup=v;
+  else if(k==='freeRoutine'&&(v===''||hero&&s.className==='True AI'&&has(D.coreRoutines,v)))s.ai.freeRoutine=v;
+  else if(['location','purpose'].includes(k))s.ai[k]=safeText(v,650).trim();
+  else throw Error('Invalid True AI option.');
+  if(compute(s).aiProfile.max<1)s.ai.affinity=false;
+  note('True AI · '+({armature:'armature',affinity:'Affinity',selfDestruct:'self-destruct',node:'processing node',backup:'backup choice',location:'backup location',purpose:'original purpose',allowPsychic:'GM permits Psychic AI',freeRoutine:'free daily Routine'}[k]),['node','freeRoutine'].includes(k)?aiRules:aiPage);
+  break;
+ }
  case 'ATTR_DICE':
-  if(s.abilityMode!=='rolled')throw Error('Switch to rolled attributes first.');
+  if(ai||s.abilityMode!=='rolled')throw Error('Switch to the appropriate rolled attribute method first.');
   {const n=scoreGroup(s),f=roll(6*n,6,hero?'Roll six Heroic 4d6 groups':'Roll six ordered attributes',attrPage);
    s.attrDice=Array.from({length:6},(_,i)=>f.slice(i*n,i*n+n));dice.groups=s.attrDice.map((g,i)=>({attribute:D.attrs[i],faces:g,total:heroicSum(g,hero),...(hero?{drop:Math.min(...g)}:{})}));
    if(hero)s.attrOrder=[0,1,2,3,4,5];
    s.base=s.attrDice.map(g=>heroicSum(g,hero));s.attrTotals=null;s.boost='';}
   break;
  case 'ATTR_TOTALS':
-  if(s.abilityMode!=='rolled')throw Error('Switch to rolled attributes first.');
+  if(ai||s.abilityMode!=='rolled')throw Error('Switch to the appropriate rolled attribute method first.');
   if(!Array.isArray(a.totals)||a.totals.length!==6||a.totals.some(n=>!integer(n,3,18)))throw Error('Enter six whole attribute totals from 3 through 18.');
   s.attrTotals=[...a.totals];s.base=[...a.totals];s.attrDice=null;s.boost='';if(hero)s.attrOrder=[0,1,2,3,4,5];
   entered={method:hero?'Physical Heroic 4d6 (keep three) totals; no individual faces entered':'Physical dice totals; no individual faces entered',scores:D.attrs.map((key,i)=>({attribute:key,total:a.totals[i]}))};
   note('Enter physical attribute totals',attrPage);break;
  case 'BOOST':
+  if(ai){
+   if(s.abilityMode!=='rolled'||(!s.ai.dice&&!s.ai.totals)||a.value&&(!rollAttrs(s).includes(a.value)||s.base.slice(3).some(x=>x>=14)))throw Error('The AI may raise one mental score only if all three rolls were below 14.');
+   s.boost=a.value;note(a.value?'Replace '+a.value+' with 14':'Remove the 14 replacement',aiPage);break;
+  }
   if(s.abilityMode!=='rolled'||(!s.attrDice&&!s.attrTotals)||!(a.value===''||D.attrs.includes(a.value)))throw Error('Only rolled attributes may use the optional 14.');
   if(hero&&a.value&&s.base.includes(18))throw Error('The Heroic replacement is only available when no rolled total is 18.');
  s.boost=a.value;{const n=hero?18:14;note(a.value?'Replace '+a.value+' with '+n:'Remove the '+n+' replacement',attrPage);}break;
  case 'BACKGROUND': {
+  if(ai)throw Error('A True AI records an original purpose instead of a human background.');
   let name=a.value;
   if(a.dice)name=Object.keys(D.backgrounds)[roll(1,20,'Roll background','p. 9')[0]-1];
   else note('Set background: '+name,'p. 9');
@@ -440,6 +529,7 @@ function apply(original,a,at=new Date().toISOString()){
   break;
  }
  case 'BACKGROUND_MODE':
+  if(ai)throw Error('True AI training uses three direct choices.');
   if(!['quick','pick','roll'].includes(a.value))throw Error('Invalid background method.');
   s.backgroundMode=a.value;note('Background training: '+a.value,page('background'));break;
  case 'BG_ROLL': {
@@ -454,8 +544,8 @@ function apply(original,a,at=new Date().toISOString()){
  case 'CLASS_ROLL':
  case 'CLASS':
   if(a.type==='CLASS_ROLL'){const pool=classesFor(s),n=roll(1,pool.length,'Roll class (tool option)',classPage)[0];a={...a,value:pool[n-1]};dice.result=a.value;}
-  if(a.value&&!classesFor(s).includes(a.value))throw Error('Unknown class.');
-  if(s.className!==a.value){s.className=a.value;s.foci=s.foci.slice(0,1).concat('','');if(hasMagic(s)){s.magic={healing:false,adeptEffort:false,text:{}};if(!focusAllowed(s,'General focus',s.foci[0]))s.foci[0]='';}for(const k of Object.keys(s.picks))if(/^(psi|tech-|wild|training|focus|specialty)/.test(k))delete s.picks[k];}
+  if(ai&&!a.value||a.value&&!classesFor(s).includes(a.value))throw Error('Unknown class.');
+  if(s.className!==a.value){s.className=a.value;if(ai)s.ai.freeRoutine='';s.foci=s.foci.slice(0,1).concat('','');if(hasMagic(s)){s.magic={healing:false,adeptEffort:false,text:{}};if(!focusAllowed(s,'General focus',s.foci[0]))s.foci[0]='';}for(const k of Object.keys(s.picks))if(/^(psi|tech-|wild|training|focus|specialty)/.test(k))delete s.picks[k];}
   if(!dice)note('Set class: '+(a.value||'none'),hasMagic(s)&&archetypes(a.value).some(n=>magicNames.includes(n))?'pp. 268–270':classPage);break;
  case 'LEARNING_PICK': {
   const grid=learningGrid(s),row=grid?.rows.find(x=>x.skill===a.skill);
@@ -515,7 +605,7 @@ function apply(original,a,at=new Date().toISOString()){
   s.picks.gift=safeText(a.value,650);note('Describe the approved Unique Gift','p. 23');break;
  case 'HP':
   if(hero)throw Error('Heroic starting HP is calculated, not rolled.');
-  s.hpDie=roll(1,6,'Roll starting HP',pages.hp)[0];break;
+  s.hpDie=roll(1,6,'Roll starting HP',ai?'p. 287':pages.hp)[0];break;
  case 'GEAR_MODE':
   if(!['pack','buy'].includes(a.value))throw Error('Unknown gear mode.');
   if(s.equipmentMode!==a.value){s.armor='auto';s.shield='auto';}
@@ -559,7 +649,7 @@ function apply(original,a,at=new Date().toISOString()){
  const changes=Object.keys(newFields).flatMap(key=>JSON.stringify(origFields[key])===JSON.stringify(newFields[key])?[]:[{field:key,before:origFields[key],after:newFields[key]}]);
  if(changes.length||dice||entered||a.type==='IMPORT'){
   const k=compute(s);
-  audit.push({at,action,source,changes,dice,...(entered?{entered}:{}),derived:{hp:k.hp,ac:k.ac,bab:k.bab,saves:k.saves,strain:k.strain,effort:k.effort,cash:k.cash,...(hasMagic(s)?{magicRank:k.skills.Magic??null}:{}),required:k.checks.filter(c=>c.kind==='required').length}});
+  audit.push({at,action,source,changes,dice,...(entered?{entered}:{}),derived:{hp:k.hp,ac:k.ac,bab:k.bab,saves:k.saves,strain:k.strain,effort:k.effort,cash:k.cash,...(hasMagic(s)?{magicRank:k.skills.Magic??null}:{}),...(k.aiProfile?{processing:k.aiProfile.max,processingFree:Math.max(0,k.aiProfile.remaining)}:{}),required:k.checks.filter(c=>c.kind==='required').length}});
  }
  return s;
 }
@@ -569,15 +659,15 @@ function auditEntryValid(e){
  if(e.dice!=null){
   const d=e.dice;
   if(!integer(d.count,1,24)||!integer(d.sides,2,100)||!Array.isArray(d.faces)||d.faces.length!==d.count||d.faces.some(n=>!integer(n,1,d.sides))||d.total!==sum(d.faces))return false;
-  if(d.groups!=null&&(!Array.isArray(d.groups)||d.groups.length!==6||d.groups.some((g,i)=>!g||g.attribute!==D.attrs[i]||!Array.isArray(g.faces)||g.faces.length!==d.count/6||![3,4].includes(g.faces.length)||g.faces.some(n=>!integer(n,1,6))||g.total!==heroicSum(g.faces,g.faces.length===4)||(g.faces.length===4?g.drop!==Math.min(...g.faces):g.drop!=null))||d.groups.flatMap(g=>g.faces).some((face,i)=>face!==d.faces[i])))return false;
+  if(d.groups!=null&&(!Array.isArray(d.groups)||![3,6].includes(d.groups.length)||d.groups.some((g,i)=>!g||g.attribute!==D.attrs[i+(d.groups.length===3?3:0)]||!Array.isArray(g.faces)||g.faces.length!==d.count/d.groups.length||![3,4].includes(g.faces.length)||g.faces.some(n=>!integer(n,1,6))||g.total!==heroicSum(g.faces,g.faces.length===4)||(g.faces.length===4?g.drop!==Math.min(...g.faces):g.drop!=null))||d.groups.flatMap(g=>g.faces).some((face,i)=>face!==d.faces[i])))return false;
  }
- if(e.entered!=null&&(typeof e.entered.method!=='string'||!Array.isArray(e.entered.scores)||e.entered.scores.length!==6||
-    e.entered.scores.some((g,i)=>!g||g.attribute!==D.attrs[i]||!integer(g.total,3,18))))return false;
+ if(e.entered!=null&&(typeof e.entered.method!=='string'||!Array.isArray(e.entered.scores)||![3,6].includes(e.entered.scores.length)||
+    e.entered.scores.some((g,i)=>!g||g.attribute!==D.attrs[i+(e.entered.scores.length===3?3:0)]||!integer(g.total,3,18))))return false;
  return true;
 }
 function validateState(s){
  const bag=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
- if(!s||!['core','heroic'].includes(s.rulesMode??'core')||s.version!==1||!Array.isArray(s.base)||s.base.length!==6||s.base.some(n=>!integer(n,3,18))||
+ if(!s||s.trueAI!=null&&typeof s.trueAI!=='boolean'||isAI(s)&&(!bag(s.ai)||typeof s.ai.allowPsychic!=='boolean')||!['core','heroic'].includes(s.rulesMode??'core')||s.version!==1||!Array.isArray(s.base)||s.base.length!==6||s.base.some(n=>!integer(n,3,18))||
     !Array.isArray(s.audit)||!bag(s.identity)||!bag(s.picks)||!bag(s.placements)||!Array.isArray(s.foci)||!Array.isArray(s.rolls)||s.rolls.length!==3||
     !Array.isArray(s.purchases)||!['array','rolled'].includes(s.abilityMode)||!['pack','buy'].includes(s.equipmentMode)||
     !['','Custom',...Object.keys(D.backgrounds)].includes(s.background)||!['',...classesFor(s)].includes(s.className)||
@@ -587,7 +677,22 @@ function validateState(s){
  if(s.spaceMagic!=null&&typeof s.spaceMagic!=='boolean'||hasMagic(s)&&(!bag(s.magic)||typeof s.magic.healing!=='boolean'||typeof s.magic.adeptEffort!=='boolean'||!bag(s.magic.text)||Object.keys(s.magic.text).some(k=>!magicFields.includes(k)||typeof s.magic.text[k]!=='string'||s.magic.text[k].length>600)))throw Error('Invalid Space Magic metadata.');
  if(s.attrDice!==null){if(!Array.isArray(s.attrDice)||s.attrDice.length!==6)throw Error('Invalid attribute dice.');s.attrDice.forEach(g=>dices(g,scoreGroup(s),6));}
  if(s.attrTotals!=null&&(!Array.isArray(s.attrTotals)||s.attrTotals.length!==6||s.attrTotals.some(n=>!integer(n,3,18))))throw Error('Invalid entered attribute totals.');
- if(isHero(s)){
+ if(isAI(s)){
+  const a=s.ai;
+  if(!['',...Object.keys(D.armatures)].includes(a.armature)||!['','Stored','Installed','None','Campaign excludes backups'].includes(a.backup)||
+     !integer(a.node,0,6)||typeof a.affinity!=='boolean'||a.affinity&&!a.armature||typeof a.selfDestruct!=='boolean'||
+     ['location','purpose'].some(k=>typeof a[k]!=='string'||a[k].length>650)||
+     !['',...Object.keys(D.coreRoutines)].includes(a.freeRoutine)||a.freeRoutine&&(!isHero(s)||s.className!=='True AI')||
+     s.attrDice!==null||s.attrTotals!=null||!s.className||!matches(s.base.slice(0,3),[10,10,10]))throw Error('Invalid True AI metadata.');
+  if(a.dice!==null){if(!Array.isArray(a.dice)||a.dice.length!==3||a.totals!==null)throw Error('Invalid True AI dice.');a.dice.forEach(g=>dices(g,3,6));}
+  if(a.totals!==null&&(!Array.isArray(a.totals)||a.totals.length!==3||a.totals.some(n=>!integer(n,3,18))))throw Error('Invalid True AI mental totals.');
+  const values=a.dice?a.dice.map(sum):a.totals;
+  if(s.abilityMode==='array'&&!matches(s.base.slice(3).sort((a,b)=>b-a),aiArray.slice(3))||
+     s.abilityMode==='rolled'&&!matches(s.base.slice(3),values??[10,10,10])||
+     s.boost&&(s.abilityMode!=='rolled'||!values||values.some(n=>n>=14)||!rollAttrs(s).includes(s.boost))||
+     isHero(s)&&s.hpDie!==null)throw Error('True AI scores do not match the saved method.');
+ }
+ if(isHero(s)&&!isAI(s)){
   if(!Array.isArray(s.attrOrder)||!matches([...s.attrOrder].sort((a,b)=>a-b),[0,1,2,3,4,5])||s.hpDie!==null)throw Error('Invalid Heroic character rules metadata.');
   if(s.attrDice&&s.attrTotals)throw Error('Choose either Heroic dice faces or entered totals.');
   const rolls=assignedTotals(s);
@@ -607,6 +712,6 @@ function importState(raw){
  const s=validateState(raw?.character??raw);
  return apply({...copy(s),id:uid()},{type:'IMPORT'});
 }
-const api={initial,compute,apply,scoreDice,importState,validateState,learningGrid,sig,pages,isHero,hasMagic,focusAllowed,arrayFor,classesFor,classLabel,assignedTotals,scoreGroup};
+const api={initial,compute,apply,scoreDice,importState,validateState,learningGrid,sig,pages,isHero,isAI,hasMagic,focusAllowed,arrayFor,rollAttrs,classesFor,classLabel,assignedTotals,scoreGroup};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.SWNEngine=api;
 })(globalThis,typeof module==='object'&&module.exports?require('./data.js'):globalThis.SWNData);

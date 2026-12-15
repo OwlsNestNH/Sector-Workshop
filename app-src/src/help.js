@@ -132,6 +132,11 @@ Object.assign(foci,{
  'War Caster':['Make a Physical save to keep casting after damage. Even on failure you retain the slot but lose the action.','You can finish a spell by accepting twice its level in damage; you finish even if the cost drops you to zero HP.']
 });
 const pages=[
+ [256,257,'Mechanical armatures','The shell supplies physical attributes and built-in abilities. Choose a body that can physically use the gear on your sheet. Affinity unlocks additional capabilities.'],
+ [285,285,'Building a True AI PC','Choose or roll the mental scores, note its original purpose, and assign the fixed and free skills. Pick a mechanical armature, a class with True AI, and decide what happens to the backup core.'],
+ [286,287,'Processing and recovery','Start from one plus the better INT or WIS modifier, then apply the best available node and any campaign or class bonuses. Keeping Affinity costs one Processing. A Partial True AI cannot use Routines at level one.'],
+ [288,288,'Starting Core Routines','A full True AI starts with Query Data and Split Focus. Extra Routines use character advancement, not the three starting skill picks.'],
+ [289,289,'Peripheral Routines','Peripheral Routines require skill points, and some may require special instruction or access. They are not granted as starting Core Routines.'],
  [266,267,'Study and casting','The GM defines each spell list and Adept tradition. You can take Magic instead of a Know grant. Arcane spell level is limited to Magic rank plus one. Spells can be interrupted; invocations generally cannot.'],
  [268,268,'Arcanist','Start with two first-level spells plus your Intelligence modifier and prepare one slot each day. Partial Arcanists advance in access at half level rounded up.'],
  [269,269,'Magister','Start with two first-level spells from your school and three daily casts without preparation. Partial Magisters advance in access at half level rounded up. Keep their spell slots separate from Arcanist slots.'],

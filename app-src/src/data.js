@@ -132,6 +132,19 @@ const arcaneFoci={
 };
 Object.assign(foci,arcaneFoci);
 const classes=['Expert','Psychic','Warrior','Expert / Psychic','Expert / Warrior','Psychic / Warrior'];
+const armatures={
+ Angel:{stats:[12,12,12],ac:13,hp:5,aff:{},page:256,description:'Medical support and shell repair; integrated medkit and selected stims.',affinity:'Improved stabilization and repair; ranged treatment.'},
+ Box:{stats:[12,8,12],ac:15,hp:0,aff:{stats:[14,12,12],hp:10},page:256,description:'Basic mechanical body with minimal manipulators.',affinity:'Improved Strength and Dexterity, plus 10 HP.'},
+ Falcon:{stats:[8,14,12],ac:15,hp:5,aff:{ac:18,hp:10},page:256,description:'Silent flight (20 m per Move), enhanced sensors and limited passenger lift.',affinity:'Remote manipulation, better defenses and increased shell HP.'},
+ Jack:{stats:[12,12,12],ac:15,hp:10,aff:{},page:257,description:'Integrated toolkit, small advanced-weapon-equivalent hand tools, and +1 to Fix and Program checks.',affinity:'Jury-rig small tech and use stronger integrated weapons.'},
+ Omen:{stats:[18,14,14],ac:18,hp:15,aff:{},page:257,description:'Integrated weaponry, cutting tools, night operation, and microgravity movement. +4 to attack and +2 damage and Shock.',affinity:'Effective STR modifier +3, no incoming Shock, and an optional overheat attack ability.'},
+ Sledge:{stats:[18,8,18],ac:15,hp:15,aff:{hp:25},page:257,description:'Heavy work shell with tools, stabilizers, and great lifting capacity.',affinity:'Effective STR modifier +3, stronger shell HP, and better breach capability.'},
+ Synth:{stats:[12,12,12],ac:10,hp:0,aff:{stats:[14,14,12],hp:5},page:257,description:'Human-passing android body; no ordinary mechanical-shell social penalty.',affinity:'Improved Strength and Dexterity, plus 5 HP.'}
+};
+const coreRoutines={
+ 'Query Data':'Spend Processing for the scene and use a Main Action to ask a question of a database you can access.',
+ 'Split Focus':'Commit Processing On Turn to fill several operational roles at once. At level one, one point lets you count as three operators; extra points multiply capacity. It does not create independent PCs.'
+};
 const source=Object.freeze({
  name:'Stars Without Number: Revised Edition',
  edition:'Deluxe Edition, Lightweight PDF',
@@ -140,6 +153,6 @@ const source=Object.freeze({
  pages:'3–25, 29–43, 46–48, 61, 64–70 and 90',
  crossReferences:Object.freeze({tinker:'p. 90',punchFocus:'Unarmed Combatant'})
 });
-const api={attrs,attrNames,array,skills,combat,backgrounds,foci,psionics,catalog,packs,classes,source};
+const api={attrs,attrNames,array,skills,combat,backgrounds,foci,psionics,catalog,packs,classes,source,armatures,coreRoutines};
 if(typeof module==='object'&&module.exports) module.exports=api;else root.SWNData=api;
 })(globalThis);

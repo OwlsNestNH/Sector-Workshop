@@ -540,3 +540,63 @@ test('regular classes in magic campaigns can substitute Magic for Know and take 
  s=apply(s,{type:'FOCUS',index:0,value:'Limited Study'});
  assert.equal(E.compute(s).magicRows[0].fields[0].key,'limited-0');
 });
+test('True AI takes a separate draft, a shell, exactly three extra skill picks and ordered mental dice',()=>{
+ const blank=E.initial();
+ assert.equal(E.isAI(blank),false);
+ assert.throws(()=>apply(blank,{type:'CLASS',value:'True AI'}),/Unknown class/);
+ let s=E.initial(undefined,undefined,{trueAI:true});
+ assert.deepEqual(E.compute(s).skills,{Program:0,Fix:0});
+ assert.equal(E.compute(s).pending.some(p=>p.key==='Hobby'),false);
+ s=apply(s,{type:'PICK',key:'ai-skill0',value:'Fix'});
+ assert.equal(E.compute(s).skills.Fix,1);
+ assert.throws(()=>apply(s,{type:'PICK',key:'ai-skill1',value:'Fix'}),/not available/);
+ assert.throws(()=>apply(s,{type:'ASSIGN',index:1,value:14}),/Assign/);
+ s=apply(s,{type:'ATTRIBUTE_MODE',value:'rolled'});
+ s=apply(s,{type:'AI_DICE',dice:[3,3,3,4,4,4,2,2,2],method:'manual'});
+ assert.deepEqual(s.audit.at(-1).dice.groups.map(x=>x.total),[9,12,6]);
+ s=apply(s,{type:'BOOST',value:'WIS'});
+ assert.equal(E.compute(s).attrs[4],14);
+ assert.equal(E.importState(s).boost,'WIS');
+ s=apply(s,{type:'AI_TOTALS',totals:[14,10,8]});
+ assert.throws(()=>apply(s,{type:'BOOST',value:'WIS'}),/below 14/);
+ assert.deepEqual(E.importState(s).ai.totals,[14,10,8]);
+});
+test('all seven armatures and Affinity recalculate attributes, AC, HP, and Processing',()=>{
+ const defaultHP={Angel:10,Box:5,Falcon:10,Jack:15,Omen:21,Sledge:22,Synth:5};
+ const affinityHP={Angel:10,Box:15,Falcon:15,Jack:15,Omen:21,Sledge:32,Synth:10};
+ const ai=apply(E.initial(undefined,undefined,{trueAI:true}),{type:'HP',dice:[5]});
+ assert.equal(Object.keys(D.armatures).length,7);
+ for(const name of Object.keys(D.armatures)){
+  const now=apply(ai,{type:'AI_OPTION',key:'armature',value:name});
+  const base=E.compute(now);
+  assert.deepEqual(base.attrs.slice(0,3),D.armatures[name].stats);
+  assert.equal(base.hp,defaultHP[name],name);
+  const active=apply(now,{type:'AI_OPTION',key:'affinity',value:true});
+  const c=E.compute(E.importState(active));
+  assert.equal(c.hp,affinityHP[name],name);
+  assert.equal(c.aiProfile.max,2);
+  assert.equal(c.aiProfile.remaining,1);
+  if(name==='Omen')assert.equal(c.weapons.filter(w=>w.integral).length,2);
+  if(name==='Sledge')assert.equal(c.ac,15);
+ }
+});
+test('True AI Core Routines are full class only; optional Psychic uses WIS rather than shell CON',()=>{
+ let s=E.initial(undefined,undefined,{trueAI:true,heroic:true});
+ assert.deepEqual(E.compute(s).aiProfile.routines,['Query Data','Split Focus']);
+ assert.equal(E.compute(s).aiProfile.max,3);
+ s=apply(s,{type:'AI_OPTION',key:'node',value:2});
+ s=apply(s,{type:'AI_OPTION',key:'backup',value:'Campaign excludes backups'});
+ s=apply(s,{type:'AI_OPTION',key:'freeRoutine',value:'Split Focus'});
+ assert.equal(E.compute(s).aiProfile.max,6);
+ assert.equal(E.compute(s).fray[0].sides,6);
+ assert.throws(()=>apply(s,{type:'CLASS',value:'Psychic / True AI'}),/Unknown class/);
+ s=apply(s,{type:'AI_OPTION',key:'allowPsychic',value:true});
+ s=apply(s,{type:'CLASS',value:'Psychic / True AI'});
+ s=apply(s,{type:'PICK',key:'psi0',value:'Telepathy'});
+ s=apply(s,{type:'AI_OPTION',key:'armature',value:'Sledge'});
+ assert.equal(E.compute(s).effort,1);
+ assert.deepEqual(E.compute(s).aiProfile.routines,[]);
+ assert.equal(s.ai.freeRoutine,'');
+ assert.equal(E.compute(s).aiProfile.max,5);
+ assert.equal(E.importState(s).className,'Psychic / True AI');
+});
