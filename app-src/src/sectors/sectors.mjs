@@ -1,4 +1,4 @@
-import {views,viewCells,point,key,distance,connected,emptySector,editSector,rollSector,parseSector,routeKey} from './sector-engine.mjs';
+import {views,viewCells,point,markerPoint,key,distance,connected,emptySector,editSector,rollSector,parseSector,routeKey} from './sector-engine.mjs';
 import {getSector,listSectors,writeSector,makeSectorId,sectorArgs,sectorLink} from './sector-store.mjs';
 import {spec,nameOf,worldFields} from '../worlds/world-engine.mjs';
 
@@ -31,7 +31,7 @@ function setPos(q,r,focus=false){
 function renderMap(){
  const current=key(pos.q,pos.r);
  const byHex=new Map(s.systems.map(w=>[key(w.q,w.r),w]));
- const get=w=>point(w.q,w.r);
+ const get=w=>markerPoint(w);
  const hsize=36;
  const visible=viewCells(view),visibleKeys=new Set(visible.map(c=>key(c.q,c.r)));
  const corners=visible.map(c=>point(c.q,c.r));
@@ -50,7 +50,7 @@ function renderMap(){
  }).join('');
  const dots=s.systems.filter(w=>visibleKeys.has(key(w.q,w.r))).map(w=>{
   const [x,y]=get(w), text=w.name.length>13?w.name.slice(0,12)+'…':w.name;
-  return '<circle class="system-dot'+(w.locked?' locked':'')+'" cx="'+x+'" cy="'+(y+1)+'" r="5.5"></circle><text class="system-label" x="'+x+'" y="'+(y+16)+'">'+esc(text)+'</text>';
+  return '<circle class="system-dot'+(w.locked?' locked':'')+'" cx="'+x+'" cy="'+y+'" r="5.5"></circle><text class="system-label" x="'+x+'" y="'+(y+16)+'">'+esc(text)+'</text>';
  }).join('');
  $('map').innerHTML=hex+lines+dots;
 }
@@ -66,6 +66,9 @@ function systemEditor(){
    '<label class="wide">Map notes <textarea name="note" rows="2" maxlength="1200">'+esc(w?.note??'')+'</textarea></label></div>'+
    submit(w?'Save system':'Add system')+'</fieldset>'+
   '</form>'+
+  (w&&!editOff?'<details class="sectionlet"><summary>Shift map marker</summary><p class="hint">Visual only. Hex and travel lanes stay the same. Positive shifts go right and down.</p><form data-task="offset"><div class="fields">'+
+   [['Horizontal','x'],['Vertical','y']].map(([label,axis])=>'<label>'+label+' (% of hex radius)<input name="'+axis+'" type="number" min="-40" max="40" step="1" required value="'+(w.offset?.[axis]??0)+'"></label>').join('')+
+   '</div>'+submit('Apply shift')+' <button type="button" id="center-marker">Center marker</button></form></details>':'')+
   (w?'<div class="buttons sectionlet"><a class="button" href="'+esc(sectorLink('worlds.html',s.id,w.id))+'">Open World &amp; Adventure</a>'+
    '<button type="button" id="lock-system">'+(w.locked?'Unlock system':'Lock system')+'</button>'+
    (!w.locked?'<button type="button" id="remove-system">Remove system</button>':'')+'</div>'+
@@ -88,7 +91,7 @@ function render(){
  $('saved-sector').innerHTML=(list.some(r=>r.state.id===s.id)?'':'<option value="'+esc(s.id)+'">New unsaved sector</option>')+
   list.map(r=>'<option value="'+esc(r.state.id)+'"'+(r.state.id===s.id?' selected':'')+'>'+esc(r.state.name)+'</option>').join('');
  $('name').value=s.name;$('map-title').textContent=s.name;
- $('map-tally').textContent=s.systems.length+' systems · '+s.routes.length+' trade routes';
+ $('map-tally').textContent=s.systems.length+' system'+(s.systems.length===1?'':'s')+' · '+s.routes.length+' travel lane'+(s.routes.length===1?'':'s')+(s.chart?.lanes.length?' · '+s.chart.lanes.length+' border connections in Navigation':'');
  const n=connected(s).length;$('map-warnings').textContent=n>1?n+' groups cannot reach each other at Spike-3. Add a bridging system or make the isolation part of play.':'';
  $('begin-faction').href=record?sectorLink('factions.html',s.id):'factions.html';
  $('audit').innerHTML=s.audit.length?'<ol class="turnlog" reversed start="'+s.audit.length+'">'+s.audit.slice().reverse().map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol>':'<p class="hint">Sector rolls and map changes appear here.</p>';
@@ -124,6 +127,8 @@ document.addEventListener('submit',e=>{
    let next=w?editSector(s,{type:'edit',id:w.id,patch:{q,r,name,policy,note}}):editSector(s,{type:'add',id:makeSectorId(),q,r,name});
    if(!w&&(policy||note))next=editSector(next,{type:'edit',id:next.systems.at(-1).id,patch:{policy,note}});
    if(!viewCells(view).some(c=>c.q===q&&c.r===r))view='sector';pos={q,r};show(next);
+  }else if(t==='offset'){
+   const w=pick();edit({type:'offset',id:w.id,x:Number(d.get('x')),y:Number(d.get('y'))});$('system').querySelector('details').open=true;
   }else if(t==='route'){edit({type:'route-add',from:d.get('from'),to:d.get('to'),label:d.get('label'),advanced:d.has('advanced')});}
  });
 });
@@ -131,6 +136,7 @@ document.addEventListener('click',e=>{
  const t=e.target.closest('button');if(!t)return;
  run(()=>{
   if(t.dataset.view&&Object.hasOwn(views,t.dataset.view)){view=t.dataset.view;const area=viewCells(view);if(!area.some(c=>c.q===pos.q&&c.r===pos.r))pos={...area[0]};render();[...document.querySelectorAll('[data-view]')].find(el=>el.dataset.view===view)?.focus();return;}
+  if(t.id==='center-marker'){edit({type:'offset',id:pick().id,x:0,y:0});$('system').querySelector('details').open=true;return;}
   if(t.id==='lock-system'){edit({type:'lock',id:pick().id});return;}
   if(t.id==='remove-system'){
    const w=pick();if(confirm('Remove '+w.name+' and its map routes? Faction records and any world draft will not be deleted.'))edit({type:'remove',id:w.id});return;

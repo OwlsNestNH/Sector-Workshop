@@ -23,6 +23,12 @@ export function point(q,r,size=36){
  const col=q-1,row=r-1;
  return [size+size*1.5*col,size+Math.sqrt(3)*size*(row+0.5*(col%2))];
 }
+// Offsets are percentages of the hex radius, never map coordinates.
+export const offsetLimit=40;
+export function markerPoint(w,size=36){
+ const [x,y]=point(w.q,w.r,size);
+ return [x+(w.offset?.x??0)*size/100,y+(w.offset?.y??0)*size/100];
+}
 export function connected(s,range=3){
  const out=[];const rest=new Map(s.systems.map(x=>[x.id,x]));
  while(rest.size){
@@ -48,12 +54,21 @@ export function emptySector(id,name='Untitled sector'){return {version:1,id,name
 const rowName='Aster Bracken Cinder Drift Ember Fallow Gannet Hollow Ilex Juniper Kiln Lark Meridian Nacre Orison Pike Quartz Rill Sable Tarn Umber Vale Wren Yarrow Zenith Lantern Moor Brine Spindle Keel'.split(' ');
 export function parseSector(s){
  if(!s||s.version!==1||!validId(s.id)||!title(s.name)||!Array.isArray(s.systems)||s.systems.length>80||!Array.isArray(s.routes)||s.routes.length>350||!Array.isArray(s.audit)||s.audit.length>300)fail('Invalid sector.');
- const ids=new Set(),positions=new Set(),names=new Set(),byId=new Map();
+ if(s.chart!==undefined&&(!s.chart||!validId(s.chart.id)||!Array.isArray(s.chart.lanes)||s.chart.lanes.length>350))fail('Invalid linked chart.');
+ const ids=new Set(),positions=new Set(),names=new Set(),byId=new Map(),anchors=new Set();
  const systems=s.systems.map(w=>{
   if(!w||!validId(w.id)||ids.has(w.id)||!title(w.name)||!inside(w.q,w.r)||typeof w.locked!=='boolean'||typeof w.policy!=='string'||w.policy.length>120||typeof w.note!=='string'||w.note.length>1200)fail('Invalid system.');
   const hex=key(w.q,w.r),name=norm(w.name);
   if(positions.has(hex)||names.has(name))fail('Each system needs its own name and hex.');
   const out={id:w.id,q:w.q,r:w.r,name:w.name.trim(),locked:w.locked,policy:w.policy.trim(),note:w.note,profile:normalizeProfile(w.profile)};
+  if(w.offset!==undefined){
+   if(!w.offset||!integer(w.offset.x,-offsetLimit,offsetLimit)||!integer(w.offset.y,-offsetLimit,offsetLimit))fail('Map offsets must be whole numbers from −40 to +40.');
+   if(w.offset.x||w.offset.y)out.offset={x:w.offset.x,y:w.offset.y};
+  }
+  if(w.anchor!==undefined){
+   if(!s.chart||!validId(w.anchor)||anchors.has(w.anchor))fail('Invalid or duplicate chart anchor.');
+   anchors.add(w.anchor);out.anchor=w.anchor;
+  }
   ids.add(w.id);positions.add(hex);names.add(name);byId.set(w.id,out);return out;
  });
  const edges=new Set();
@@ -67,7 +82,18 @@ export function parseSector(s){
   if(typeof x!=='string'||x.length>4000)fail('Invalid sector history.');
   return x;
  });
- return {version:1,id:s.id,name:s.name.trim(),systems,routes,audit};
+ const out={version:1,id:s.id,name:s.name.trim(),systems,routes,audit};
+ if(s.chart){
+  const seen=new Set();
+  const lanes=s.chart.lanes.map(l=>{
+   if(!l||!anchors.has(l.from)||!validId(l.to)||!validId(l.chart)||l.chart===s.chart.id)fail('Invalid boundary lane.');
+   const k=[l.from,l.chart,l.to].join('|');
+   if(seen.has(k))fail('Duplicate boundary lane.');
+   seen.add(k);return {from:l.from,chart:l.chart,to:l.to};
+  });
+  out.chart={id:s.chart.id,lanes};
+ }
+ return out;
 }
 export const asWorldDraft=w=>{
  const d=newDraft(w.id);d.name=w.name;
@@ -94,10 +120,14 @@ export function editSector(original,x){
   const prior=w.name+' at '+key(w.q,w.r);
   for(const k of ['q','r','name','policy','note','profile'])if(Object.hasOwn(x.patch,k))w[k]=copy(x.patch[k]);
   detail='Updated '+prior+' → '+w.name+' at '+key(w.q,w.r)+'.';break;}
+ case 'offset':{
+  w=at(s,x.id);if(w.locked)fail('Unlock the system before shifting its map marker.');
+  w.offset={x:x.x,y:x.y};detail='Map marker for '+w.name+': '+x.x+' horizontal, '+x.y+' vertical. Hex and lanes unchanged.';break;}
  case 'remove':
   w=at(s,x.id);if(w.locked)fail('Unlock the system before removing it.');
   s.systems=s.systems.filter(o=>o.id!==w.id);
   s.routes=s.routes.filter(r=>r.from!==w.id&&r.to!==w.id);
+  if(s.chart)s.chart.lanes=s.chart.lanes.filter(l=>l.from!==w.anchor);
   detail='Removed '+w.name+' and its map routes. Linked faction records were not deleted.';break;
  case 'route-add':
   w=at(s,x.from);at(s,x.to);

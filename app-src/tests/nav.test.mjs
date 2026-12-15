@@ -99,3 +99,17 @@ test('player text notes the trim assumption and does not reinterpret marks or co
  assert.doesNotMatch(playerItinerary(route),/rutter|unmarked|sector edge|W-|E-/i);
  assert.throws(()=>playerItinerary(null),/Plot a route first/);
 });
+
+test('recorded boundary lanes survive separate copy IDs, draw once, and need no unmarked crossing',()=>{
+ const w={...sector('west-copy',[{...sys('local-west',8,4),anchor:'old-west',offset:{x:12,y:-18}}]),chart:{id:'chart-west',lanes:[{from:'old-west',chart:'chart-east',to:'old-east'}]}};
+ const e={...sector('east-copy',[{...sys('local-east',1,4),anchor:'old-east'},{...sys('other',2,4),anchor:'other-old'}]),chart:{id:'chart-east',lanes:[{from:'old-east',chart:'chart-west',to:'old-west'}]}};
+ const map=atlas(w,e);
+ assert.deepEqual(map.lanes,[['0:local-west','1:local-east']]);
+ assert.deepEqual(map.worlds[0].offset,{x:12,y:-18});
+ const opts={origin:'0:local-west',destination:'1:local-east',rate:2,capacity:1,startingFuel:1,mode:'marked',cross:false};
+ assert.equal(plot(map,opts).legs[0].hexes,1);
+ assert.equal(plot(map,opts).legs[0].marked,true);
+ assert.equal(plot(map,{...opts,destination:'1:other'}),null);
+ assert.equal(atlas(w,{...e,chart:{...e.chart,id:'unrelated',lanes:[]}}).lanes.length,0);
+ assert.equal(atlas(w,{...e,systems:[e.systems[1]]}).lanes.length,0);
+});

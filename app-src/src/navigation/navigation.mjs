@@ -4,7 +4,7 @@ import {atlas,deriveShip,drill,plot} from './nav-engine.mjs';
 import * as shipEngine from '../ships/engine.mjs';
 import {openStore} from '../ships/store.mjs';
 import {listSectors} from '../sectors/sector-store.mjs';
-import {point} from '../sectors/sector-engine.mjs';
+import {point,markerPoint,distance} from '../sectors/sector-engine.mjs';
 
 const q=id=>document.getElementById(id);
 const ids=['ship','west','east','from','to','priority','mode','fuel-policy','fuel','trim','cross'];
@@ -70,20 +70,26 @@ function chart(){
  const size=20;
  const elem=(name,attrs)=>{const el=document.createElementNS(svgNS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
  const svg=elem('svg',{viewBox:'0 0 '+((map.wide?16:8)*30+24)+' 386',role:'img','aria-label':'Sector map showing systems and plotted route'});
- const byHex=new Map(map.worlds.map(w=>[w.q+','+w.r,w]));
+ const byId=new Map(map.worlds.map(w=>[w.id,w]));
  for(let c=1;c<=(map.wide?16:8);c++)for(let r=1;r<=10;r++){
   const [x,y]=point(c,r,size);
   svg.append(elem('polygon',{points:Array.from({length:6},(_,i)=>(x+size*Math.cos(i*Math.PI/3))+','+(y+size*Math.sin(i*Math.PI/3))).join(' '),fill:c>8?'#1b3348':'#172b3c',stroke:'#416071','stroke-width':'.65'}));
  }
  if(map.wide)svg.append(elem('line',{x1:245,y1:1,x2:245,y2:384,stroke:'#a5bdd1','stroke-width':1,'stroke-dasharray':'3 4','stroke-opacity':'.65'}));
+ for(const [a,b] of map.lanes){
+  const u=byId.get(a),v=byId.get(b),[x,y]=markerPoint(u,size),[x2,y2]=markerPoint(v,size);
+  const long=distance(u,v)>3;
+  const line=elem('line',{class:'charted-lane',x1:x,y1:y,x2,y2,stroke:long?'#d9aa68':'#6abdb4','stroke-width':1,'stroke-opacity':'.72','stroke-dasharray':long?'3 2':'none'});
+  const title=elem('title',{});title.textContent=u.name+' to '+v.name+' · '+distance(u,v)+' hex';line.append(title);svg.append(line);
+ }
  for(const leg of route?.legs??[]){
-  const [x,y]=point(leg.from.q,leg.from.r,size),[x2,y2]=point(leg.to.q,leg.to.r,size);
+  const [x,y]=markerPoint(leg.from,size),[x2,y2]=markerPoint(leg.to,size);
   svg.append(elem('line',{x1:x,y1:y,x2,y2,stroke:'#a4f4c1','stroke-width':2.3,'stroke-dasharray':leg.marked?'none':'3 3'}));
  }
- for(const w of byHex.values()){
-  const [x,y]=point(w.q,w.r,size), active=[q('from').value,q('to').value].includes(w.id), ref=route?.legs.some(l=>l.refuel&&l.from.id===w.id);
+ for(const w of byId.values()){
+  const [x,y]=markerPoint(w,size), active=[q('from').value,q('to').value].includes(w.id), ref=route?.legs.some(l=>l.refuel&&l.from.id===w.id);
   const dot=elem('circle',{cx:x,cy:y,r:active?5:ref?4:2.7,fill:active?'#ffc691':ref?'#a4f4c1':'#dbeef6'});const title=elem('title',{});title.textContent=label(w);dot.append(title);svg.append(dot);
-  if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle'});t.textContent=locationOf(w);svg.append(t);}
+  if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle'});t.textContent=w.name;svg.append(t);}
  }
  q('chart').replaceChildren(svg);
 }

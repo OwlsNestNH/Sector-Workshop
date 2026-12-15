@@ -125,3 +125,19 @@ test('rejects linking a campaign to a different sector and prevents collapsing t
  assert.throws(()=>mergeFactionSector(linked,sectorIndex(rename)),/same name/);
  assert.equal(linked.factions[0].home,'Lantern');
 });
+
+test('a saved visual marker shift does not change a charted hex, distance, or lanes',async ()=>{
+ const {markerPoint,point}=await import('../src/sectors/sector-engine.mjs');
+ let map=emptySector('spokes');
+ for(const [id,q,r] of [['Alpha',3,8],['Sirius',2,8],['Tau',1,9]])map=editSector(map,{type:'add',id,q,r,name:id});
+ for(const to of ['Sirius','Tau'])map=editSector(map,{type:'route-add',from:'Alpha',to});
+ const next=editSector(map,{type:'offset',id:'Sirius',x:-4,y:-15});
+ assert.deepEqual(next.routes,map.routes);
+ assert.equal(distance(next.systems[0],next.systems[1]),1);
+ const sirius=parseSector(JSON.parse(JSON.stringify(next))).systems[1];
+ const [x,y]=point(2,8);
+ assert.deepEqual(markerPoint(sirius),[x-1.44,y-5.4]);
+ assert.throws(()=>editSector(map,{type:'offset',id:'Sirius',x:51,y:0}),/Map offsets/);
+ const centered=editSector(next,{type:'offset',id:'Sirius',x:0,y:0});
+ assert.deepEqual(markerPoint(centered.systems[1]),point(2,8));
+});

@@ -4,17 +4,28 @@ const whole=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const edge=(a,b)=>[a,b].sort().join('|');
 export function atlas(west,east=null){
  if(!west||!Array.isArray(west.systems)||east?.id===west.id)throw Error('Choose distinct sectors.');
- const worlds=[],marked=new Set();
+ const worlds=[],marked=new Set(),lanes=[],known=new Map();
+ const mark=(a,b)=>{const k=edge(a,b);if(!marked.has(k))lanes.push([a,b]);marked.add(k);};
  for(const [index,sector] of [west,east].entries()){
   if(!sector)continue;
   const ids=new Map();
   for(const s of sector.systems){
    const id=index+':'+s.id;ids.set(s.id,id);
-   worlds.push({id,name:s.name,sector:sector.name,side:east?(index?'E':'W'):'',hex:key(s.q,s.r),q:s.q+8*index,r:s.r});
+   worlds.push({id,name:s.name,sector:sector.name,side:east?(index?'E':'W'):'',hex:key(s.q,s.r),q:s.q+8*index,r:s.r,...(s.offset?{offset:s.offset}:{})});
+   if(sector.chart&&s.anchor)known.set(index+'|'+s.anchor,id);
   }
-  for(const r of sector.routes)if(ids.has(r.from)&&ids.has(r.to))marked.add(edge(ids.get(r.from),ids.get(r.to)));
+  for(const r of sector.routes)if(ids.has(r.from)&&ids.has(r.to))mark(ids.get(r.from),ids.get(r.to));
  }
- return {worlds,marked,wide:!!east};
+ // Only connect explicit records for the actual selected neighboring chart.
+ if(east)for(const [i,sector] of [west,east].entries()){
+  const other=i?west:east;
+  for(const l of sector.chart?.lanes??[]){
+   if(l.chart!==other.chart?.id)continue;
+   const a=known.get(i+'|'+l.from),b=known.get((1-i)+'|'+l.to);
+   if(a&&b)mark(a,b);
+  }
+ }
+ return {worlds,marked,lanes,wide:!!east};
 }
 export function deriveShip(d,engine){
  const s=engine.calculate(d), t=s.totals;
