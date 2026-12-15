@@ -1,4 +1,4 @@
-import {distance,key} from '../sectors/sector-engine.mjs';
+import {distance,key,validId} from '../sectors/sector-engine.mjs';
 
 const whole=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const edge=(a,b)=>[a,b].sort().join('|');
@@ -26,6 +26,15 @@ export function atlas(west,east=null){
   }
  }
  return {worlds,marked,lanes,wide:!!east};
+}
+export function chartHandoff(url,sectors){
+ const p=new URL(url).searchParams;
+ const w=p.get('chartWest'),e=p.get('chartEast');
+ if(!validId(w)||!validId(e)||w===e)return null;
+ const west=sectors.find(s=>s.id===w),east=sectors.find(s=>s.id===e);
+ if(!west||!east)return null;
+ const selected=(param,prefix)=>[west,east][prefix].systems.some(o=>o.id===p.get(param))?prefix+':'+p.get(param):'';
+ return {west:w,east:e,from:selected('chartFrom',0),to:selected('chartTo',0),mode:'marked',cross:false,lastPlotted:false};
 }
 export function deriveShip(d,engine){
  const s=engine.calculate(d), t=s.totals;

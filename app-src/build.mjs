@@ -56,3 +56,8 @@ for(const name of ['navigation.html','navigation.css','navigation.mjs','nav-engi
  const content=read('navigation/'+name).replaceAll("'../ships/store.mjs'","'./ships-store.mjs'").replaceAll("'../ships/engine.mjs'","'./ships-engine.mjs'").replaceAll('../sectors/','./').replaceAll('../worlds/','./');
  fs.writeFileSync(path.join(hub,name),content);
 }
+
+for(const name of ['starfield.html','starfield.css','starfield.mjs','starfield-preset.mjs','starfield-west.json','starfield-east.json']){
+ const content=read('starfield/'+name).replaceAll('../sectors/','./').replaceAll('../navigation/','./');
+ fs.writeFileSync(path.join(hub,name),content);
+}

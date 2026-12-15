@@ -1,0 +1,13 @@
+.atlas-card{padding:clamp(12px,3vw,24px);margin:12px 0 24px}
+.atlas-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.atlas-head h2{margin:0}
+.atlas-head button[aria-pressed=true]{background:#a7e5da;color:#10262d;border-color:#a7e5da}
+.atlas-scroll{overflow:auto;border:1px solid #456174;border-radius:10px;background:#0a1626}
+.atlas-scroll svg{display:block;width:100%;height:auto;min-width:780px}
+.atlas-scroll svg[data-side]{min-width:560px}
+.atlas-note{font-size:.9rem;margin:.9rem 0;color:#c2d3de}
+.lane-dot{display:inline-block;border-top:2px solid #7cddd2;width:1.5rem;vertical-align:middle}
+.lane-dot.long{border-top:2px dashed #f1c582}
+.atlas-label{fill:#effbff;font-weight:600;paint-order:stroke;stroke:#0a1724;stroke-width:2.6px;stroke-linejoin:round;pointer-events:none}
+.atlas-label.major{fill:#ffe0af}
+#status:empty{display:none}

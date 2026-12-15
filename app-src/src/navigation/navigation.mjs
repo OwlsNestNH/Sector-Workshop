@@ -1,6 +1,6 @@
 import {itineraryStops,playerItinerary} from './itinerary-share.mjs';
 import {briefingFragment} from '../worlds/briefing-share.mjs';
-import {atlas,deriveShip,drill,plot} from './nav-engine.mjs';
+import {atlas,chartHandoff,deriveShip,drill,plot} from './nav-engine.mjs';
 import * as shipEngine from '../ships/engine.mjs';
 import {openStore} from '../ships/store.mjs';
 import {listSectors} from '../sectors/sector-store.mjs';
@@ -172,10 +172,17 @@ async function copyLink(){
 }
 function start(){
  load();
+ const handoff=chartHandoff(location.href,listSectors(localStorage).map(r=>r.state));
+ if(handoff){
+  Object.assign(prefs,handoff);
+  const url=new URL(location.href);
+  for(const key of ['chartWest','chartEast','chartFrom','chartTo'])url.searchParams.delete(key);
+  history.replaceState(history.state,'',url);
+ }
  for(const id of ['priority','mode','fuel-policy','trim','cross']){
   const el=q(id),v=prefs[id];if(el.type==='checkbox')el.checked=v===true;else if([...el.options].some(o=>o.value===v))el.value=v;
  }
- sources(true);chart();
+ sources(true);chart();if(handoff)save();
  if(prefs.lastPlotted&&q('from').value&&q('to').value)plan();
  else if(!map)q('result').textContent='Save a sector in Sector Creator, then return here.';
  q('planner').addEventListener('submit',e=>{e.preventDefault();plan();});

@@ -113,3 +113,32 @@ test('recorded boundary lanes survive separate copy IDs, draw once, and need no 
  assert.equal(atlas(w,{...e,chart:{...e.chart,id:'unrelated',lanes:[]}}).lanes.length,0);
  assert.equal(atlas(w,{...e,systems:[e.systems[1]]}).lanes.length,0);
 });
+
+test('Starfield preset opens both browser-local maps, preserves edits, and plots Sirius on the charted network',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {starfieldPlannerLink,openPreset}=await import('../src/starfield/starfield-preset.mjs');
+ const {chartHandoff}=await import('../src/navigation/nav-engine.mjs');
+ const {listSectors,writeSector}=await import('../src/sectors/sector-store.mjs');
+ const {markerPoint}=await import('../src/sectors/sector-engine.mjs');
+ const replica=new Map(),storage={get length(){return replica.size;},key:i=>[...replica.keys()][i],getItem:k=>replica.get(k)??null,setItem:(k,v)=>replica.set(k,v)};
+ const load=side=>JSON.parse(readFileSync(new URL('../src/starfield/starfield-'+side+'.json',import.meta.url)));
+ const w=load('west'),e=load('east');
+ writeSector(storage,{...w,id:'existing-west',name:'My Game West'});
+ const url=new URL(starfieldPlannerLink(storage,w,e),'https://example.test/atlas');
+ const saved=listSectors(storage).map(r=>r.state);
+ assert.equal(saved.length,2);assert.equal(openPreset(storage,w).name,'My Game West');
+ assert.equal(starfieldPlannerLink(storage,w,e),url.pathname.slice(1)+url.search);
+ const pref=chartHandoff(url,saved);
+ assert.equal(pref.west,'existing-west');
+ assert.equal(pref.cross,false);
+ assert.equal(pref.mode,'marked');
+ assert.equal(chartHandoff(url,[saved.find(s=>s.id===pref.west)]),null);
+ const map=atlas(saved.find(s=>s.id===pref.west),saved.find(s=>s.id===pref.east));
+ assert.equal(map.lanes.length,95);
+ assert.equal(map.lanes.filter(([a,b])=>a[0]!==b[0]).length,7);
+ const result=plot(map,{...pref,origin:pref.from,destination:pref.to,rate:1,capacity:1,startingFuel:1});
+ const l=result.legs[0];
+ assert.deepEqual([l.from.name,l.to.name,l.hexes],['Alpha Centauri','Sirius',1]);
+ const a=markerPoint(l.from,1),b=markerPoint(l.to,1),c=markerPoint(map.worlds.find(w=>w.name==='Tau Ceti'),1);
+ assert.ok(Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/Math.hypot(c[0]-a[0],c[1]-a[1])>.3);
+});
