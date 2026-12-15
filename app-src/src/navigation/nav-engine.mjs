@@ -7,6 +7,21 @@ export function chartViewport(baseW,baseH,level,cx=.5,cy=.5){
  return {x,y,w,h,cx:(x+w/2)/baseW,cy:(y+h/2)/baseH};
 }
 
+export function chartWheelStep({shiftKey,ctrlKey,altKey,metaKey,deltaY,deltaX}){
+ if(!shiftKey||ctrlKey||altKey||metaKey)return 0;
+ // Some browsers report Shift-wheel as horizontal scroll.
+ const delta=deltaY||deltaX;
+ return delta<0?1:delta>0?-1:0;
+}
+export function chartZoomAt(baseW,baseH,view,level,mapX,mapY){
+ const u=Math.max(0,Math.min(1,(mapX-view.x)/view.w));
+ const v=Math.max(0,Math.min(1,(mapY-view.y)/view.h));
+ const z=chartZooms[level]??1;
+ return chartViewport(baseW,baseH,level,
+  (view.x+u*view.w)/baseW+(.5-u)/z,
+  (view.y+v*view.h)/baseH+(.5-v)/z);
+}
+
 export function chartLabels(nodes,view,mode,scale){
  if(mode==='off')return [];
  const visible=nodes.filter(n=>n.x>=view.x&&n.x<=view.x+view.w&&n.y>=view.y&&n.y<=view.y+view.h);

@@ -1,5 +1,5 @@
 import {itineraryStops,playerItinerary,playerRouteFragment} from './itinerary-share.mjs';
-import {atlas,chartHandoff,chartZooms,chartViewport,chartLabels,deriveShip,drill,plot} from './nav-engine.mjs';
+import {atlas,chartHandoff,chartZooms,chartViewport,chartWheelStep,chartZoomAt,chartLabels,deriveShip,drill,plot} from './nav-engine.mjs';
 import * as shipEngine from '../ships/engine.mjs';
 import {openStore} from '../ships/store.mjs';
 import {listSectors} from '../sectors/sector-store.mjs';
@@ -110,6 +110,20 @@ function startChartControls(){
   if(!d||!zoomLevel)return;
   e.preventDefault();centerX+=d[0]*.13/chartZooms[zoomLevel];centerY+=d[1]*.13/chartZooms[zoomLevel];applyChartView();
  });
+ canvas.addEventListener('wheel',e=>{
+  const step=chartWheelStep(e),svg=e.target.closest('svg');
+  if(!step||!svg||drag)return;
+  const transform=svg.getScreenCTM();
+  if(!transform)return;
+  e.preventDefault();
+  const level=Math.max(0,Math.min(chartZooms.length-1,zoomLevel+step));
+  if(level===zoomLevel)return;
+  const at=new DOMPoint(e.clientX,e.clientY).matrixTransform(transform.inverse());
+  const width=Number(svg.dataset.mapWidth),height=386;
+  const view=chartViewport(width,height,zoomLevel,centerX,centerY);
+  const next=chartZoomAt(width,height,view,level,at.x,at.y);
+  centerX=next.cx;centerY=next.cy;setZoom(level);
+ },{passive:false});
  canvas.addEventListener('pointerdown',e=>{
   didDrag=false;const svg=e.target.closest('svg');if(!svg||!zoomLevel||!e.isPrimary||e.button!==0)return;
   const rect=svg.getBoundingClientRect(),width=Number(svg.dataset.mapWidth),height=386;

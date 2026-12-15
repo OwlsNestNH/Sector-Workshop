@@ -191,3 +191,24 @@ test('player route diagram is generated from the approved text alone, including 
  assert.equal(readBriefing(hash),null);
  assert.equal(readPlayerRoute('#route-v1.not-valid'),null);
 });
+
+test('Shift-wheel zooms toward the cursor without claiming ordinary or browser-zoom gestures',async()=>{
+ const {chartWheelStep,chartZoomAt,chartViewport}=await import('../src/navigation/nav-engine.mjs');
+ assert.equal(chartWheelStep({deltaY:-100}),0);
+ assert.equal(chartWheelStep({shiftKey:true,ctrlKey:true,deltaY:-100}),0);
+ assert.equal(chartWheelStep({shiftKey:true,metaKey:true,deltaY:-100}),0);
+ assert.equal(chartWheelStep({shiftKey:true,altKey:true,deltaY:-100}),0);
+ assert.equal(chartWheelStep({shiftKey:true,deltaY:0,deltaX:-100}),1);
+ assert.equal(chartWheelStep({shiftKey:true,deltaY:100,deltaX:0}),-1);
+ assert.equal(chartWheelStep({shiftKey:true,deltaY:0,deltaX:0}),0);
+ for(const [width,height] of [[264,386],[504,386]]){
+  const v=chartViewport(width,height,0),x=width*.71,y=height*.35;
+  const z=chartZoomAt(width,height,v,1,x,y);
+  assert.ok(Math.abs((x-z.x)/z.w-.71)<1e-9);
+  assert.ok(Math.abs((y-z.y)/z.h-.35)<1e-9);
+  assert.deepEqual(chartZoomAt(width,height,z,0,x,y),v);
+  const edge=chartZoomAt(width,height,v,1,width,height);
+  assert.equal(edge.x+edge.w,width);
+  assert.equal(edge.y+edge.h,height);
+ }
+});

@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Navigation &amp; Spike Drills · Sector Workshop</title><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="navigation.css"><script type="module" src="navigation.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to content</a><header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Site navigation"><a href="index.html#tools">Tool hub</a><a href="changelog.html#navigation">Change log</a></nav></div></header>
+<main id="main" class="wrap nav-work">
+<header class="nav-intro"><p class="eyebrow">SECTOR WORKSHOP / ASTROGATION</p><h1>Navigation &amp; Spike Drill Planner <span class="badge">Beta</span></h1><p>Plot a route using the ships and maps saved in this browser. Planning never deducts fuel or edits the source drafts.</p></header>
+<form class="card inputs" id="planner">
+<div class="field-grid">
+<label>Ship<select id="ship"></select></label><label>Starting fuel loads<input id="fuel" type="number" min="0" step="1" required></label>
+<label>Primary sector<select id="west"></select></label><label>Adjacent sector directly east <span>(optional)</span><select id="east"></select></label>
+<label>Departure system<select id="from"></select></label><label>Destination system<select id="to"></select></label>
+<label>Route preference<select id="priority"><option value="time">Shortest drill time</option><option value="drills">Fewest drills</option></select></label>
+<label>Available legs<select id="mode"><option value="all">Any reachable system (rutter unverified)</option><option value="marked">Only routes marked in Sector Creator</option></select></label>
+<label>Fuel stops<select id="fuel-policy"><option value="marked">Use only stops I confirm</option><option value="assume">Assume fuel is available (provisional)</option></select></label>
+<div class="switches"><label><input type="checkbox" id="trim"> Estimate if course trim succeeds</label><label id="cross-row" hidden><input type="checkbox" id="cross"> Allow uncharted hops across the sector border</label></div>
+</div>
+<p id="ship-label" class="quiet-text"></p>
+<div class="actions"><button class="button" type="submit">Plot route</button><a class="button quiet" href="shipyard.html">Ship Builder</a><a class="button quiet" href="sectors.html">Sector Creator</a></div>
+<details id="stops" class="stops"><summary>Confirm fuel stops <span id="stop-count"></span></summary><p>Mark a port, refinery, or scoop location the ship can actually use. The planner doesn’t infer availability from a system’s name or profile.</p><label>Find a system<input id="search-stops" placeholder="System name or hex"></label><div id="stop-list"></div></details>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+<div class="display">
+<section class="card" aria-labelledby="itinerary-heading"><div class="head"><div><p class="eyebrow">FLIGHT PLAN</p><h2 id="itinerary-heading">Itinerary</h2></div><button id="rules-button" class="button quiet" type="button">Rules notes</button></div><div id="result"><p>Choose a ship and two systems, then plot a route.</p></div>
+<button type="button" class="button quiet" id="share-itinerary" hidden>Share player route</button></section>
+<section class="card map-card" aria-labelledby="chart-heading"><p class="eyebrow">ASTROGATION CHART</p><h2 id="chart-heading">Sector map</h2><div id="chart-home"><div id="chart-view" class="map-view">
+<div class="map-controls" role="group" aria-label="Map view controls" hidden>
+<button type="button" class="button quiet" id="zoom-out" aria-label="Zoom out" aria-controls="chart">−</button><button type="button" class="button quiet" id="zoom-in" aria-label="Zoom in" aria-controls="chart">+</button>
+<output id="zoom-value" aria-live="polite" aria-label="Map zoom">100%</output><button type="button" class="button quiet" id="zoom-fit" aria-controls="chart">Fit map</button>
+<button type="button" class="button quiet" id="build-on-map" aria-pressed="false" aria-controls="map-builder">Build route</button>
+<label class="map-names" for="map-names">System names <select id="map-names" aria-controls="chart"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
+<button type="button" class="button quiet" id="share-map-route" hidden>Share player route</button>
+<button type="button" class="button quiet" id="chart-expand" aria-controls="chart-dialog" aria-expanded="false">Expand map</button></div>
+<div id="chart" role="region" aria-label="Interactive sector map" tabindex="0" aria-keyshortcuts="+ - 0 ArrowUp ArrowDown ArrowLeft ArrowRight"><p>Your selected map will appear here.</p></div>
+<section id="map-builder" class="plot-builder" aria-label="Map route builder" hidden>
+<p>Pick the departure first and the destination last. Picks in between are required stops.</p>
+<div class="actions"><label for="builder-system">Pick a system</label><select id="builder-system"></select><button type="button" id="builder-add" class="button quiet">Add stop</button></div>
+<ol id="builder-picks"></ol>
+<div class="actions"><button type="button" class="button quiet" id="builder-undo">Undo last pick</button><button type="button" class="button quiet" id="builder-clear">Clear picks</button><button type="button" class="button" id="builder-plot">Plot map route</button></div>
+<p id="builder-status" role="status" aria-live="polite"></p>
+</section>
+<p class="quiet-text map-legend">Teal: charted lanes. Amber dashes: beyond Spike-3. Bright green: plotted route. Hold Shift and scroll over the map to zoom. Once zoomed, drag or use the arrow keys to pan.</p>
+</div></div></section>
+</div></main>
+<dialog id="chart-dialog" aria-label="Expanded sector map"></dialog>
+<dialog id="rules"><form method="dialog"><button class="button quiet">Close</button></form><p class="eyebrow">REVISED EDITION</p><h2>Spike drill planning</h2><p><strong>Range and time (pp. 110–111).</strong> Count sector hexes. A leg must fit the drive rating. Transit is six days per hex divided by that rating. If a trim succeeds, increase only the divisor by one; maximum range is unchanged.</p><p><strong>Fuel (pp. 97, 110–111).</strong> Each spike drill uses one load, regardless of length. Fuel Bunkers add capacity. Port availability and possible scooping are table decisions. Refuel and in-system travel time are not included.</p><p><strong>Rutters (p. 111).</strong> A map line records a marked route, not the existence, freshness, or quality of course data. Unmarked legs need special attention. This planner does not resolve checks or hazards.</p></dialog>
+<dialog id="itinerary-dialog" aria-labelledby="itinerary-title">
+<form method="dialog"><button class="button quiet">Close preview</button></form>
+<p class="eyebrow">PLAYER SHARE</p><h2 id="itinerary-title">Share player route</h2>
+<p>Names start hidden. Reveal only the stops players should know. The player page diagrams the stops shown below in travel order. The link does not include hex coordinates, the GM map, or your notes.</p>
+<fieldset><legend>Reveal stop names</legend><div id="share-stops"></div></fieldset>
+<div class="share-flags"><label><input type="checkbox" id="share-fuel"> Include fuel usage and confirmed refuels</label><label><input type="checkbox" id="share-provisional" disabled> Include unconfirmed refuel details</label></div>
+<p class="quiet-text">The link is a snapshot. Anyone with it can read the preview. Later edits won't update links already copied.</p>
+<h3>What players will see</h3><pre id="itinerary-preview"></pre>
+<button type="button" class="button" id="make-itinerary-link">Create player link</button>
+<div id="itinerary-link-row" hidden><label for="itinerary-link">Player link</label><input id="itinerary-link" type="text" readonly spellcheck="false"><div class="actions"><button type="button" class="button quiet" id="copy-itinerary">Copy link</button><a class="button quiet" id="open-itinerary" target="_blank" rel="noopener noreferrer">Open player view</a></div></div>
+<p role="status" aria-live="polite" id="share-status"></p>
+</dialog>
+<footer class="foot"><div class="wrap"><p>Sector Workshop · Unofficial fan tool for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford and Sine Nomine Publishing. No affiliation or endorsement.</p></div></footer></body></html>
