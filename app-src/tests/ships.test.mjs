@@ -240,3 +240,12 @@ test('automation crew cost, stores and supervisor validation follow p. 96',()=>{
  d.crew=6;d.robots=6;
  assert.match(calculate(readDraft(d)).warn.join(),/overseer/);
 });
+test('robot crew purchase raises upfront cost but not six-month maintenance',()=>{
+ const d=blank('free-merchant');d.crew=3;
+ installComponent(d,'automation-support');
+ const plain=calculate(readDraft(d)).totals;
+ d.robots=2;
+ const staffed=calculate(readDraft(d)).totals;
+ assert.equal(staffed.cost,plain.cost+2000);
+ assert.equal(staffed.maintenance,plain.cost*.05);
+});

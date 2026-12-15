@@ -123,7 +123,7 @@ export function calculate(d){
   hydroCapacity,stores:d.crew?(netStoresCrew?2*2**Math.min(30,n('extended-stores'))*max/netStoresCrew:Infinity):null};
  for(const [k,label] of [['power','Power'],['mass','Mass'],['hard','Hardpoints']])
  if(totals[k]<0)warn.push(label+' over budget by '+(-totals[k])+'.');
- totals.maintenance=totals.cost*.05;
+ totals.maintenance=(totals.cost-totals.robotCost)*.05;
  totals.pay=paidCrew*365*100;
  totals.provisions=paidCrew*365*20;
  totals.days=Math.ceil(totals.cost/25000);

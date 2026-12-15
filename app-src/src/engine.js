@@ -111,14 +111,14 @@ function learningGrid(s){
  const used=slots.filter(Boolean).length;
  const rows=eligible.map(skill=>{
   const slotsForSkill=slots.filter(x=>x?.skill===skill).map(x=>x.index);
-  return {skill,slots:slotsForSkill,count:slotsForSkill.length,limit:skill===freeSkill?1:2,
+  return {skill,slots:slotsForSkill,count:slotsForSkill.length,limit:skill===freeSkill&&!(hasMagic(s)&&skill==='Know')?1:2,
    token:tokens.includes(skill)?skill:tokens.find(x=>learningOptions(x).includes(skill))};
  });
  return {freeSkill,rows,slots,used,remaining:2-used,page:bg.page};
 }
 function compute(s){
  const checks=[], trace=[], pending=[], skills={}, psychic={}, focus={};
- const backgroundRolls=[null,null,null];
+ const backgroundRolls=[null,null,null], backgroundGrants={};
  const hero=isHero(s), full=s.className.includes(' + Partial ')?s.className.split(' + Partial ')[0]:allRoles.includes(s.className)?s.className:null, standaloneHero=hero&&s.className===full, fullPsi=full==='Psychic';
  const classes=archetypes(s.className),war=classes.includes('Warrior'),expert=classes.includes('Expert'),psi=classes.includes('Psychic');
  const ai=isAI(s),trans=isTrans(s),t=trans?s.trans:null,shellName=ai?s.ai.armature:t?.shell??'';
@@ -165,7 +165,9 @@ function compute(s){
   }
   skills[name]=has(skills,name)?1:0;
   rule(section,'Skill gain',name+'-'+skills[name],page);
-  return {name,rank:skills[name]};
+  const result={name,rank:skills[name]};
+  if(section==='Background')backgroundGrants[key]=result;
+  return result;
  }
  const bgNames=Object.keys(D.backgrounds);
  if(magic)rule('GM Options','Space Magic','Enabled for this draft only. Uses GM-approved lists and traditions.','pp. 266–273');
@@ -327,14 +329,16 @@ function compute(s){
  if(affinity&&['Omen','Sledge'].includes(shellName))mods.STR=3;
  rule('Attributes','Final modifiers',D.attrs.map((k,i)=>digital&&i<3?k+' —':k+' '+attrs[i]+' ('+sig(mods[k])+')').join(', '),trans?'p. 252':'p. 6');
  const arcanePenalty=arc||mag?1:0;
- const con=mods.CON,dex=mods.DEX, floor=s.hpDie===null?null:Math.max(1,s.hpDie+con-arcanePenalty), extraHP=(war?2:0)+(focus['Die Hard']?2:0);
+ const con=mods.CON,dex=mods.DEX, fullWarrior=!hero&&full==='Warrior',
+  beforeFloor=fullWarrior?2:0, afterFloor=war&&!fullWarrior?2:0, tough=focus['Die Hard']?2:0;
+ const floor=s.hpDie===null?null:Math.max(1,s.hpDie+con-arcanePenalty+beforeFloor);
  const heroMax=Math.ceil((6+con-arcanePenalty+(war?2:0))/2)+(focus['Die Hard']?2:0);
  const shellHP=unit?(affinity?(unit.aff.hp??unit.hp):unit.hp):0;
- const hp=hero?(s.className?heroMax+shellHP:null):floor===null?null:floor+extraHP+shellHP, bab=war?Math.max(0,1-arcanePenalty):0;
- const hpPage=ai?(hero?'pp. 256–257, 274, 287':'pp. 256–257, 287'):trans?(hero?'pp. 252–258, 274':'pp. 24, 252–258'):hero?'p. 274':pages.hp;
+ const hp=hero?(s.className?heroMax+shellHP:null):floor===null?null:floor+afterFloor+tough+shellHP, bab=war?Math.max(0,1-arcanePenalty):0;
+ const hpPage=ai?(hero?'pp. 256–257, 274, 287':'pp. 256–257, 287'):trans?(hero?'pp. 252–258, 274':'pp. 24, 252–258'):hero?'p. 274':war?'pp. 18, 21, 24':pages.hp;
  if(hero&&hp!==null)rule('Hit Points','Maximum HP','Round up half of (6 '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+' '+sig(war?2:0)+' Warrior)'+(focus['Die Hard']?' +2 Die Hard focus':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
  else if(!hero&&hp===null)warn('Hit Points','Roll or enter the starting d6',pages.hp);
- else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+') '+sig(war?2:0)+' Warrior '+sig(focus['Die Hard']?2:0)+' Die Hard'+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
+ else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+(beforeFloor?' +2 Warrior':'')+')'+(afterFloor?' +2 Partial Warrior':'')+(tough?' +2 Die Hard':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
  rule('Class','Base attack bonus','Level 1 '+(war?'Warrior or Partial Warrior +1':'base +0')+(war&&arcanePenalty?' −1 casting partial':'')+' = '+sig(bab),arcanePenalty?'pp. 268–269':pages.class);
  const saves={};
  for(const [k,options] of Object.entries({Physical:['STR','CON'],Evasion:['DEX','INT'],Mental:['WIS','CHA']})){
@@ -482,7 +486,7 @@ function compute(s){
    if(t.programs)rule('Transhuman','Program notes',t.programs,'p. 261');
   }
  }
- return {transProfile,aiProfile,attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls,fray,magicRows};
+ return {transProfile,aiProfile,attrs,mods,skills,psychic,techniques,wild,effort,focus,slots:slotNames,ac,hp,bab,saves,strain,enc,items,cash,start,spent,armor,shield,weapons,pending,checks,trace,classNotes,backgroundRolls,backgroundGrants,fray,magicRows};
 }
 function apply(original,a,at=new Date().toISOString()){
  const s=copy(original), before=copy(original);let action='',source='',dice=null,entered=null;
@@ -596,7 +600,7 @@ function apply(original,a,at=new Date().toISOString()){
   if(!has(D.backgrounds,name)&&!['','Custom'].includes(name))throw Error('Unknown background.');
   if(s.background!==name){
    s.background=name;s.rolls=[null,null,null];
-   for(const k of Object.keys(s.picks))if(k.startsWith('bg-')||k.startsWith('custom'))delete s.picks[k];
+   for(const k of Object.keys(s.picks))if(/^(?:magic-know-)?(?:bg-|custom)/.test(k))delete s.picks[k];
   }
   if(dice)dice.result=name;
   break;
@@ -611,7 +615,7 @@ function apply(original,a,at=new Date().toISOString()){
   const sides=a.table==='growth'?6:8;
   const die=roll(1,sides,(s.rolls[a.index]?'Replace':'Make')+' background roll '+(a.index+1)+' ('+a.table+')','pp. 9, '+b.page)[0];
   s.rolls[a.index]={table:a.table,die};dice.result=b[a.table][die-1];
-  for(const k of Object.keys(s.picks))if(k.startsWith('bg-'+a.index+'-')||k.startsWith('bg-roll'+a.index))delete s.picks[k];
+  for(const k of Object.keys(s.picks))if(k.startsWith('bg-'+a.index+'-')||k.startsWith('bg-roll'+a.index)||k==='magic-know-bg-roll'+a.index)delete s.picks[k];
   break;
  }
  case 'CLASS_ROLL':
@@ -631,11 +635,12 @@ function apply(original,a,at=new Date().toISOString()){
    if(learningOptions(row.token).length>1)s.picks['bg-picked'+index]=a.skill;
    else delete s.picks['bg-picked'+index];
    delete s.picks['bg-picked'+index+'-replace'];
+   delete s.picks['magic-know-bg-picked'+index];
    note('Add Learning pick: '+a.skill,'pp. 9, '+grid.page);
   }else{
    if(a.step!==row.count)throw Error('Uncheck the last pick for this skill first.');
    const index=row.slots.at(-1);
-   for(const k of ['bg-pick'+index,'bg-picked'+index,'bg-picked'+index+'-replace'])delete s.picks[k];
+   for(const k of ['bg-pick'+index,'bg-picked'+index,'bg-picked'+index+'-replace','magic-know-bg-picked'+index])delete s.picks[k];
    note('Remove Learning pick: '+a.skill,'pp. 9, '+grid.page);
   }
   break;
@@ -643,7 +648,7 @@ function apply(original,a,at=new Date().toISOString()){
  case 'CLEAR_LEGACY_LEARNING': {
   const grid=learningGrid(s);
   if(!grid||!integer(a.index,0,1)||!grid.slots[a.index]||grid.slots[a.index].skill)throw Error('That saved Learning pick can already be edited in the checklist.');
-  for(const k of ['bg-pick'+a.index,'bg-picked'+a.index,'bg-picked'+a.index+'-replace'])delete s.picks[k];
+  for(const k of ['bg-pick'+a.index,'bg-picked'+a.index,'bg-picked'+a.index+'-replace','magic-know-bg-picked'+a.index])delete s.picks[k];
   note('Clear unresolved Learning pick','pp. 9, '+grid.page);
   break;
  }

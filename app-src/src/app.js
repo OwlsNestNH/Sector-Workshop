@@ -284,25 +284,28 @@ function sectionAttributes(){
  (trans?help('Keep the original birth scores here. The selected body determines your active physical scores.','pp. 252–253'):'')+selectLabel('Attribute method','ability',s.abilityMode,[['array',hero?'Assign Heroic array':pretty.array],['rolled',hero?'Roll 4d6, keep three, then assign':pretty.rolled]],null)+detail+'<div class="attrs">'+scores+'</div>'+controls+grow);
 }
 function renderLearning(grid){
- const free=grid.freeSkill;
- const freeNote=free?'<span class="free-mark" aria-hidden="true">✓</span><strong>'+details('skill',free,free+'-0','topic-name')+'</strong><span class="free-tag">Free skill · locked</span><span class="free-cost">Does not use a pick</span>':'<strong>Free combat skill</strong><span class="free-tag">Choose Punch, Shoot, or Stab</span>';
+ const free=grid.freeSkill, actualFree=m.backgroundGrants['bg-free']?.name??free, canSwapKnow=E.hasMagic(s);
+ const freeNote=free?'<span class="free-mark" aria-hidden="true">✓</span><strong>'+details('skill',actualFree,actualFree+'-0','topic-name')+'</strong><span class="free-tag">Free skill · locked</span><span class="free-cost">Does not use a pick</span>':'<strong>Free combat skill</strong><span class="free-tag">Choose Punch, Shoot, or Stab</span>';
  const rowMarkup=(row)=>{
   const {skill,count,limit}=row;
-  const notFree=count>0?count-1:null, rank=skill===free?Math.min(count,1):notFree;
-  const label=skill+(count&&rank!==null?'-'+rank:'');
+  const actual=row.slots.map(index=>m.backgroundGrants['bg-picked'+index]).filter(Boolean);
+  const actualRank=actual.at(-1)?.rank;
+  const switched=actual.some(entry=>entry.name!==skill);
+  const label=skill+(!switched&&actualRank!=null?'-'+actualRank:'');
+  const swapNote=switched?' <small>→ '+actual.map(entry=>h(entry.name+'-'+entry.rank)).join(', ')+'</small>':'';
   const cells=[1,2].map(step=>{
    const on=step<=count;
    if(step>limit&&!on)return '<span class="pick-unavailable" aria-label="Unavailable">—</span>';
    const disabled=on?step!==count:(!free||grid.remaining===0||step!==count+1);
    return '<input class="learning-check" type="checkbox" data-learning="'+h(skill)+'" data-step="'+step+'" aria-label="'+(step===1?'First':'Second')+' Learning pick: '+h(skill)+'"'+(on?' checked':'')+(disabled?' disabled':'')+'>';
   }).join('');
-  return '<div class="learning-row'+(count?' chosen':grid.remaining===0?' capped':'')+'"><span>'+details('skill',skill,label,'topic-name')+(skill===free?' <small>upgrade</small>':'')+'</span>'+cells+'</div>';
+  return '<div class="learning-row'+(count?' chosen':grid.remaining===0?' capped':'')+'"><span>'+details('skill',skill,label,'topic-name')+(skill===actualFree&&!switched&&!(canSwapKnow&&skill==='Know')?' <small>upgrade</small>':'')+swapNote+'</span>'+cells+'</div>';
  };
  const half=Math.ceil(grid.rows.length/2);
  const column=x=>'<div class="learning-column"><div class="learning-colhead"><span>Skill</span><span>1st</span><span>2nd</span></div>'+x.map(rowMarkup).join('')+'</div>';
  const unresolved=grid.slots.filter(z=>z&&!z.skill);
  const legacy=m.pending.filter(c=>c.section==='Background'&&(
-   c.key==='bg-free'||c.key.endsWith('-replace')||unresolved.some(z=>c.key==='bg-picked'+z.index)
+   c.key==='bg-free'||c.key.startsWith('magic-know-bg-')||c.key.endsWith('-replace')||unresolved.some(z=>c.key==='bg-picked'+z.index)
  ));
  const prior=legacy.map(q=>selectLabel(q.label,'pick:'+q.key,q.value,optionsFor(q))).join('');
  const footer=!free?'Choose the free combat skill to enable the checklist.':grid.remaining===0?'Uncheck a selected pick to free a slot.':grid.remaining+' '+(grid.remaining===1?'pick':'picks')+' remaining.';
@@ -311,6 +314,7 @@ function renderLearning(grid){
   (unresolved.length?actions(unresolved.map(z=>button('Clear saved pick '+(z.index+1),'clear-learning',{extra:'data-index="'+z.index+'"'})).join('')):'')+
   '<div class="learning-head"><h3>Learning skills</h3><span class="learning-count" role="status">'+grid.used+' of 2 picks used</span></div>'+
   help('Use both picks on one skill to reach rank 1. A free skill only needs one pick to reach rank 1.','pp. 9, '+grid.page)+
+  (canSwapKnow&&(free==='Know'||grid.rows.some(row=>row.skill==='Know'))?help('Choose Know in the checklist, then decide whether each grant stays Know or becomes Magic. Each grant still costs the same number of picks.','p. 266'):'')+
   '<div class="learning-grid" role="group" aria-label="Learning skill picks">'+column(grid.rows.slice(0,half))+column(grid.rows.slice(half))+'</div>'+
   '<p class="learning-foot">'+h(footer)+'</p>';
 }
@@ -475,7 +479,7 @@ function sectionHP(){
    '<p>Physical <strong>'+(m.saves.Physical??'—')+'</strong> · Evasion <strong>'+(m.saves.Evasion??'—')+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
  }
  return section('Hit Points & Saves',m.hp===null?'HP roll pending':m.hp+' HP · '+(m.saves.Physical??'—')+'/'+(m.saves.Evasion??'—')+'/'+m.saves.Mental,
- help('Starting HP uses 1d6 and your Constitution modifier, with the minimum applied before class and focus bonuses. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
+ help('Add Constitution to the d6. Full Warriors add +2 before the 1 HP minimum; Partial Warriors add +2 after it. Die Hard adds HP after the class calculation. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
  actions(button(m.hp===null?'Roll hit points':'Roll hit points again','hp',{primary:m.hp===null}))+
  (m.hp===null?'':'<p class="ruleline">'+h(m.trace.find(x=>x.label==='Maximum HP')?.value??'')+' maximum HP</p>')+
  '<p>Physical <strong>'+(m.saves.Physical??'—')+'</strong> · Evasion <strong>'+(m.saves.Evasion??'—')+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');

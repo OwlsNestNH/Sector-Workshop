@@ -178,7 +178,7 @@ const pages=[
  [90,90,'Personal gear modifications','A modification can change what existing gear does; it is not a new item for free. Check the Fix rank, parts, and cost for the specific modification before installing it.']
 ];
 const statPages={
- hp:'Roll the starting d6 and add CON. This tool uses the Final Touches order: floor that total at 1 before adding Warrior and Die Hard bonuses. The Warrior class entry puts its +2 inside the roll before the floor. Use the GM’s ruling if it differs.',
+ hp:'Roll the starting d6 and add CON. The full Warrior adds +2 before the 1 HP minimum, following the class entry on p. 18. A Partial Warrior adds +2 after the minimum. Die Hard is added separately. The general checklist on p. 24 describes the bonus after the minimum; the tool follows the more specific class entry.',
  ac:'Example: AC 13 armor with DEX +1 gives AC 14 before any applicable shield. An attacker with a final attack roll of 14 hits; 13 misses.',
  bab:'Example: 12 on the die plus base attack +1, Shoot-1, and DEX +1 totals 15 before weapon modifiers. The base attack box shows only the +1.',
  physical:'Example: if your Physical save is 14, a roll of 14–20 succeeds and 1–13 fails. At level 1 the target is 15 minus the better of STR and CON modifiers.',
