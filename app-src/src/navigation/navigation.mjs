@@ -1,6 +1,6 @@
 import {itineraryStops,playerItinerary} from './itinerary-share.mjs';
 import {briefingFragment} from '../worlds/briefing-share.mjs';
-import {atlas,chartHandoff,deriveShip,drill,plot} from './nav-engine.mjs';
+import {atlas,chartHandoff,chartZooms,chartViewport,deriveShip,drill,plot} from './nav-engine.mjs';
 import * as shipEngine from '../ships/engine.mjs';
 import {openStore} from '../ships/store.mjs';
 import {listSectors} from '../sectors/sector-store.mjs';
@@ -65,11 +65,67 @@ function renderStops(){
  const subset=worlds.filter(w=>label(w).toLowerCase().includes(query));
  q('stop-list').innerHTML=subset.length?subset.map(w=>'<label class="stop"><input type="checkbox" value="'+esc(w.id)+'" '+(confirmed.has(sectorStop(w))?'checked':'')+'> '+esc(label(w))+'</label>').join(''):'<p class="quiet-text">No matching systems.</p>';
 }
+let zoomLevel=0,centerX=.5,centerY=.5,drag=null;
+function applyChartView(){
+ const canvas=q('chart'),svg=canvas.querySelector('svg');if(!svg)return;
+ const width=Number(svg.dataset.mapWidth),height=386;
+ const {x,y,w,h,cx,cy}=chartViewport(width,height,zoomLevel,centerX,centerY);
+ centerX=cx;centerY=cy;
+ svg.setAttribute('viewBox',[x,y,w,h].join(' '));
+ canvas.toggleAttribute('data-zoomed',zoomLevel>0);
+ q('zoom-out').disabled=zoomLevel===0;
+ q('zoom-in').disabled=zoomLevel===chartZooms.length-1;
+ q('zoom-fit').disabled=zoomLevel===0;
+ const label=Math.round(chartZooms[zoomLevel]*100)+'%';
+ if(q('zoom-value').value!==label)q('zoom-value').value=label;
+}
+function setZoom(level){
+ zoomLevel=Math.max(0,Math.min(chartZooms.length-1,level));
+ if(!zoomLevel){centerX=.5;centerY=.5;}
+ applyChartView();
+}
+function startChartControls(){
+ const dialog=q('chart-dialog'),viewer=q('chart-view'),canvas=q('chart'),expand=q('chart-expand');
+ q('zoom-in').onclick=()=>setZoom(zoomLevel+1);
+ q('zoom-out').onclick=()=>setZoom(zoomLevel-1);
+ q('zoom-fit').onclick=()=>{setZoom(0);canvas.focus();};
+ expand.onclick=()=>{
+  if(dialog.open){dialog.close();return;}
+  dialog.append(viewer);dialog.showModal();expand.textContent='Close expanded map';expand.setAttribute('aria-expanded','true');expand.focus();
+ };
+ dialog.addEventListener('close',()=>{
+  q('chart-home').append(viewer);expand.textContent='Expand map';expand.setAttribute('aria-expanded','false');expand.focus();
+ });
+ canvas.addEventListener('keydown',e=>{
+  if(e.key==='+'||e.key==='='){e.preventDefault();setZoom(zoomLevel+1);return;}
+  if(e.key==='-'){e.preventDefault();setZoom(zoomLevel-1);return;}
+  if(e.key==='0'){e.preventDefault();setZoom(0);return;}
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!d||!zoomLevel)return;
+  e.preventDefault();centerX+=d[0]*.13/chartZooms[zoomLevel];centerY+=d[1]*.13/chartZooms[zoomLevel];applyChartView();
+ });
+ canvas.addEventListener('pointerdown',e=>{
+  const svg=e.target.closest('svg');if(!svg||!zoomLevel||!e.isPrimary||e.button!==0)return;
+  const rect=svg.getBoundingClientRect(),width=Number(svg.dataset.mapWidth),height=386;
+  const scale=Math.min(rect.width/width,rect.height/height)*chartZooms[zoomLevel];
+  if(!scale)return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:centerX,cy:centerY,w:width*scale,h:height*scale};
+  canvas.setPointerCapture(e.pointerId);canvas.setAttribute('data-dragging','');
+ });
+ canvas.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId)return;
+  centerX=drag.cx+(drag.x-e.clientX)/drag.w;centerY=drag.cy+(drag.y-e.clientY)/drag.h;applyChartView();
+ });
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+  if(drag?.id===e.pointerId){drag=null;canvas.removeAttribute('data-dragging');}
+ });
+}
 function chart(){
+ q('chart-view').querySelector('.map-controls').hidden=!map;
  if(!map){q('chart').innerHTML='<p>Save or import a map in Sector Creator to get started.</p>';return;}
  const size=20;
  const elem=(name,attrs)=>{const el=document.createElementNS(svgNS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
- const svg=elem('svg',{viewBox:'0 0 '+((map.wide?16:8)*30+24)+' 386',role:'img','aria-label':'Sector map showing systems and plotted route'});
+ const svg=elem('svg',{'data-map-width':(map.wide?16:8)*30+24,viewBox:'0 0 '+((map.wide?16:8)*30+24)+' 386',role:'img','aria-label':'Sector map showing systems and plotted route'});
  const byId=new Map(map.worlds.map(w=>[w.id,w]));
  for(let c=1;c<=(map.wide?16:8);c++)for(let r=1;r<=10;r++){
   const [x,y]=point(c,r,size);
@@ -91,7 +147,7 @@ function chart(){
   const dot=elem('circle',{cx:x,cy:y,r:active?5:ref?4:2.7,fill:active?'#ffc691':ref?'#a4f4c1':'#dbeef6'});const title=elem('title',{});title.textContent=label(w);dot.append(title);svg.append(dot);
   if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle'});t.textContent=w.name;svg.append(t);}
  }
- q('chart').replaceChildren(svg);
+ q('chart').replaceChildren(svg);applyChartView();
 }
 function reset(){
  discardShare();route=null;q('result').innerHTML='<p>'+(map?'Choose a ship and two systems, then plot a route.':'Save a sector in Sector Creator, then return here.')+'</p>';chart();status();save();
@@ -182,7 +238,7 @@ function start(){
  for(const id of ['priority','mode','fuel-policy','trim','cross']){
   const el=q(id),v=prefs[id];if(el.type==='checkbox')el.checked=v===true;else if([...el.options].some(o=>o.value===v))el.value=v;
  }
- sources(true);chart();if(handoff)save();
+ startChartControls();sources(true);chart();if(handoff)save();
  if(prefs.lastPlotted&&q('from').value&&q('to').value)plan();
  else if(!map)q('result').textContent='Save a sector in Sector Creator, then return here.';
  q('planner').addEventListener('submit',e=>{e.preventDefault();plan();});

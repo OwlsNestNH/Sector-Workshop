@@ -1,5 +1,12 @@
 import {distance,key,validId} from '../sectors/sector-engine.mjs';
 
+export const chartZooms=[1,1.25,1.5,2,2.5,3,4];
+export function chartViewport(baseW,baseH,level,cx=.5,cy=.5){
+ const z=chartZooms[level]??1,w=baseW/z,h=baseH/z;
+ const x=Math.max(0,Math.min(baseW-w,cx*baseW-w/2)),y=Math.max(0,Math.min(baseH-h,cy*baseH-h/2));
+ return {x,y,w,h,cx:(x+w/2)/baseW,cy:(y+h/2)/baseH};
+}
+
 const whole=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const edge=(a,b)=>[a,b].sort().join('|');
 export function atlas(west,east=null){

@@ -142,3 +142,13 @@ test('Starfield preset opens both browser-local maps, preserves edits, and plots
  const a=markerPoint(l.from,1),b=markerPoint(l.to,1),c=markerPoint(map.worlds.find(w=>w.name==='Tau Ceti'),1);
  assert.ok(Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/Math.hypot(c[0]-a[0],c[1]-a[1])>.3);
 });
+
+test('chart zoom and pan clamp to the original hex drawing without changing it',async()=>{
+ const {chartZooms,chartViewport}=await import('../src/navigation/nav-engine.mjs');
+ assert.deepEqual(chartViewport(504,386,0,8,-4),{x:0,y:0,w:504,h:386,cx:.5,cy:.5});
+ assert.equal(chartZooms.at(-1),4);
+ const z=chartViewport(504,386,3);
+ assert.deepEqual([z.x,z.y,z.w,z.h],[126,96.5,252,193]);
+ const p=chartViewport(504,386,6,4,-2);
+ assert.deepEqual([p.x,p.y,p.w,p.h],[378,0,126,96.5]);
+});
