@@ -479,7 +479,7 @@ function sectionHP(){
    '<p>Physical <strong>'+(m.saves.Physical??'—')+'</strong> · Evasion <strong>'+(m.saves.Evasion??'—')+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');
  }
  return section('Hit Points & Saves',m.hp===null?'HP roll pending':m.hp+' HP · '+(m.saves.Physical??'—')+'/'+(m.saves.Evasion??'—')+'/'+m.saves.Mental,
- help('Add Constitution to the d6. Full Warriors add +2 before the 1 HP minimum; Partial Warriors add +2 after it. Die Hard adds HP after the class calculation. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
+ help('Add Constitution to the d6. Both full and Partial Warriors add +2 after the 1 HP minimum, following the Final Touches order on p. 24. Die Hard adds HP after the class calculation. Saves recalculate as scores change.','pp. 5, 17–18, 21, 24, 46')+
  actions(button(m.hp===null?'Roll hit points':'Roll hit points again','hp',{primary:m.hp===null}))+
  (m.hp===null?'':'<p class="ruleline">'+h(m.trace.find(x=>x.label==='Maximum HP')?.value??'')+' maximum HP</p>')+
  '<p>Physical <strong>'+(m.saves.Physical??'—')+'</strong> · Evasion <strong>'+(m.saves.Evasion??'—')+'</strong> · Mental <strong>'+m.saves.Mental+'</strong></p>');

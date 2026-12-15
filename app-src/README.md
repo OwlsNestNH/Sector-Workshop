@@ -55,10 +55,10 @@ psionics, all ten starting kits, and a personal gear catalog are included. Optio
 Deluxe campaign modes (True AI, heroic advancement, space magic, transhuman packages)
 and GM-defined origin bonuses are not automated. This is not a level-up tool.
 
-Starting HP follows the class-specific wording on p. 18: a full Warrior adds +2
-before the 1 HP minimum, while a Partial Warrior adds +2 after it. Die Hard applies
-after the class calculation. The general summary on p. 24 describes adding +2
-after the minimum for both. The audit shows the actual formula used.
+Starting HP follows Final Touches (p. 24): apply the 1 HP minimum, then add +2 for
+either a full Warrior or a Partial Warrior. This differs from the full Warrior
+class entry on p. 18. Die Hard applies after the class calculation. The audit
+shows the actual formula used. Heroic starting HP is unchanged.
 
 Optional random class uses one uniform d6 across all six choices. The class bonus focus
 filters use conventional combat/non-combat classifications; p. 19 leaves uncertain

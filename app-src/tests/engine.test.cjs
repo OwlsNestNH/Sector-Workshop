@@ -61,14 +61,18 @@ test('Growth grants split-able points, caps stats at 18, then distinguishes Lear
  assert.equal(a.attrs[0],18);assert.equal(a.attrs[1],13);assert.equal(a.skills.Notice,0);
  assert.equal(s.audit.at(-1).dice.sides,8);assert.equal(s.audit.at(-1).dice.result,'Notice');
 });
-test('full and Partial Warriors apply their HP minimum at different steps',()=>{
- const dice=[4,4,4,5,4,5,1,1,1,4,4,3,4,3,3,3,3,2];
- for(const cls of ['Warrior','Expert / Warrior']){
-  const s=apply(n(),career(cls),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_DICE',dice},hp(1));
-  const a=choose(s);assert.equal(a.hp,cls==='Warrior'?1:3);assert.equal(a.bab,1);
-  const bonus=choose(apply(s,focus(0,'Die Hard')));assert.equal(bonus.hp,a.hp+2);
-  assert.match(a.trace.find(r=>r.label==='Maximum HP').value,cls==='Warrior'?/CON \+2 Warrior\)/:/CON\) \+2 Partial Warrior/);
-  assert.deepEqual(a.saves,{Physical:15,Evasion:14,Mental:15});
+test('full and Partial Warriors both add +2 after the starting HP minimum',()=>{
+ for(const [con,mod] of [[3,-2],[7,-1],[10,0],[14,1],[18,2]]){
+  for(let die=1;die<=6;die++){
+   for(const cls of ['Warrior','Expert / Warrior']){
+    const s=apply(n(),career(cls),{type:'ATTRIBUTE_MODE',value:'rolled'},{type:'ATTR_TOTALS',totals:[12,14,con,11,10,8]},hp(die));
+    const a=choose(s), expected=Math.max(1,die+mod)+2;
+    assert.equal(a.hp,expected,cls+' CON '+con+' roll '+die);assert.equal(a.bab,1);
+    assert.deepEqual(a.saves,{Physical:15-Math.max(0,mod),Evasion:14,Mental:15});
+    assert.equal(choose(apply(s,focus(0,'Die Hard'))).hp,expected+2);
+    assert.match(a.trace.find(r=>r.label==='Maximum HP').value,/CON\) \+2 (?:Partial )?Warrior/);
+   }
+  }
  }
  const e=choose(apply(n(),career('Expert'),hp(4)));assert.equal(e.hp,4);assert.equal(e.bab,0);
 });

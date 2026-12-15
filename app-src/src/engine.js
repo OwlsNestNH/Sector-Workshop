@@ -329,16 +329,15 @@ function compute(s){
  if(affinity&&['Omen','Sledge'].includes(shellName))mods.STR=3;
  rule('Attributes','Final modifiers',D.attrs.map((k,i)=>digital&&i<3?k+' —':k+' '+attrs[i]+' ('+sig(mods[k])+')').join(', '),trans?'p. 252':'p. 6');
  const arcanePenalty=arc||mag?1:0;
- const con=mods.CON,dex=mods.DEX, fullWarrior=!hero&&full==='Warrior',
-  beforeFloor=fullWarrior?2:0, afterFloor=war&&!fullWarrior?2:0, tough=focus['Die Hard']?2:0;
- const floor=s.hpDie===null?null:Math.max(1,s.hpDie+con-arcanePenalty+beforeFloor);
+ const con=mods.CON,dex=mods.DEX, warriorHP=war?2:0, tough=focus['Die Hard']?2:0;
+ const floor=s.hpDie===null?null:Math.max(1,s.hpDie+con-arcanePenalty);
  const heroMax=Math.ceil((6+con-arcanePenalty+(war?2:0))/2)+(focus['Die Hard']?2:0);
  const shellHP=unit?(affinity?(unit.aff.hp??unit.hp):unit.hp):0;
- const hp=hero?(s.className?heroMax+shellHP:null):floor===null?null:floor+afterFloor+tough+shellHP, bab=war?Math.max(0,1-arcanePenalty):0;
+ const hp=hero?(s.className?heroMax+shellHP:null):floor===null?null:floor+warriorHP+tough+shellHP, bab=war?Math.max(0,1-arcanePenalty):0;
  const hpPage=ai?(hero?'pp. 256–257, 274, 287':'pp. 256–257, 287'):trans?(hero?'pp. 252–258, 274':'pp. 24, 252–258'):hero?'p. 274':war?'pp. 18, 21, 24':pages.hp;
  if(hero&&hp!==null)rule('Hit Points','Maximum HP','Round up half of (6 '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+' '+sig(war?2:0)+' Warrior)'+(focus['Die Hard']?' +2 Die Hard focus':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
  else if(!hero&&hp===null)warn('Hit Points','Roll or enter the starting d6',pages.hp);
- else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+(beforeFloor?' +2 Warrior':'')+')'+(afterFloor?' +2 Partial Warrior':'')+(tough?' +2 Die Hard':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
+ else if(!hero)rule('Hit Points','Maximum HP','max(1, '+s.hpDie+' '+sig(con)+' CON'+(arcanePenalty?' −1 casting class':'')+')'+(warriorHP?(full==='Warrior'?' +2 Warrior':' +2 Partial Warrior'):'')+(tough?' +2 Die Hard':'')+(shellHP?' +'+shellHP+' armature HP':'')+' = '+hp,hpPage);
  rule('Class','Base attack bonus','Level 1 '+(war?'Warrior or Partial Warrior +1':'base +0')+(war&&arcanePenalty?' −1 casting partial':'')+' = '+sig(bab),arcanePenalty?'pp. 268–269':pages.class);
  const saves={};
  for(const [k,options] of Object.entries({Physical:['STR','CON'],Evasion:['DEX','INT'],Mental:['WIS','CHA']})){
