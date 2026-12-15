@@ -52,11 +52,13 @@ export function drill(a,b,rate,trim=false){
  return {hexes,days:effective?6*hexes/effective:null,inRange:rate>0&&hexes>0&&hexes<=rate,trim};
 }
 export function plot(map,settings){
- const {origin,destination,rate,capacity,startingFuel,trim=false,mode='all',cross=false,priority='time',fuelPolicy='marked',stops=[]}=settings;
+ const {origin,destination,rate,capacity,startingFuel,trim=false,mode='all',cross=false,priority='time',fuelPolicy='marked',stops=[],via=[]}=settings;
  if(!whole(rate,1,6))throw Error('This ship has no interstellar spike drive.');
  if(!whole(capacity,1,999)||!whole(startingFuel,0,capacity))throw Error('Enter whole fuel loads within the tank capacity.');
  const byId=new Map(map.worlds.map(w=>[w.id,w])), first=byId.get(origin), last=byId.get(destination);
  if(!first||!last||origin===destination)throw Error('Choose two different systems.');
+ if(!Array.isArray(via)||via.length>12||via.some(id=>!byId.has(id))||new Set([origin,...via,destination]).size!==via.length+2)throw Error('Choose up to 12 distinct waypoints on these maps.');
+ const targets=[...via,destination];
  const stopSet=new Set(stops), canFuel=w=>fuelPolicy==='assume'||stopSet.has(w.id);
  const speed=rate+(trim?1:0);
  // At most N-1 legs are useful between opportunities to top off: more fuel
@@ -72,7 +74,7 @@ export function plot(map,settings){
  const cmp=(a,b)=>{const x=cost(a),y=cost(b);for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];return 0;};
  const queue=[];const best=new Map();
  function push(n){
-  const token=n.world.id+'@'+Math.min(n.fuel,map.worlds.length);
+  const token=n.world.id+'@'+n.next+'@'+Math.min(n.fuel,map.worlds.length*targets.length);
   if(best.has(token)&&cmp(best.get(token),n)<=0)return;
   best.set(token,n);n.token=token;queue.push(n);
   for(let i=queue.length-1;i>0;){const p=(i-1)>>1;if(cmp(queue[p],queue[i])<=0)break;[queue[p],queue[i]]=[queue[i],queue[p]];i=p;}
@@ -81,10 +83,10 @@ export function plot(map,settings){
   const top=queue[0],t=queue.pop();if(!queue.length)return top;queue[0]=t;
   for(let i=0;;){let j=2*i+1;if(j>=queue.length)break;if(j+1<queue.length&&cmp(queue[j+1],queue[j])<0)j++;if(cmp(queue[i],queue[j])<=0)break;[queue[i],queue[j]]=[queue[j],queue[i]];i=j;}return top;
  }
- push({world:first,fuel:startingFuel,legs:0,hexes:0,refuels:0,parent:null});
+ push({world:first,fuel:startingFuel,next:0,legs:0,hexes:0,refuels:0,parent:null});
  while(queue.length){
   const n=pop();if(best.get(n.token)!==n)continue;
-  if(n.world.id===last.id){
+  if(n.next===targets.length){
    const legs=[];for(let x=n;x.parent;x=x.parent)legs.unshift(x.leg);
    return {legs,hexes:n.hexes,days:6*n.hexes/speed,fuel:n.fuel,refuels:n.refuels,rate,speed};
   }
@@ -92,7 +94,7 @@ export function plot(map,settings){
    for(const departure of [n.fuel,...(canFuel(n.world)&&n.fuel<capacity?[capacity]:[])]){
     if(!departure)continue;
     const refuel=departure>n.fuel;
-    push({world:g.to,fuel:departure-1,legs:n.legs+1,hexes:n.hexes+g.hexes,refuels:n.refuels+Number(refuel),parent:n,
+    push({world:g.to,fuel:departure-1,next:n.next+Number(g.to.id===targets[n.next]),legs:n.legs+1,hexes:n.hexes+g.hexes,refuels:n.refuels+Number(refuel),parent:n,
      leg:{from:n.world,to:g.to,hexes:g.hexes,days:6*g.hexes/speed,marked:g.marked,border:g.border,refuel,assumedRefuel:refuel&&!stopSet.has(n.world.id),departure,arrival:departure-1}});
    }
   }

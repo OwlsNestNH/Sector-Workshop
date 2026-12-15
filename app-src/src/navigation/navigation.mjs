@@ -14,7 +14,7 @@ const locationOf=w=>(w.side?w.side+'-':'')+w.hex;
 const label=w=>w.name+' · '+locationOf(w);
 const svgNS='http://www.w3.org/2000/svg';
 const prefsKey='sector-workshop-navigation-v1';
-let sectors=[],ships={},map=null,profile=null,route=null,confirmed=new Set(), prefs={};
+let sectors=[],ships={},map=null,profile=null,route=null,confirmed=new Set(),prefs={},via=[],building=false,buildPicks=[],didDrag=false;
 function status(t='',error=false){const el=q('status');el.textContent=t;el.toggleAttribute('data-error',error);}
 function options(el,pairs,value=el.value){
  el.replaceChildren(...pairs.map(([v,l])=>new Option(l,v)));
@@ -24,7 +24,7 @@ function save(){
  try{
   const v=Object.fromEntries(ids.map(id=>[id,q(id).type==='checkbox'?q(id).checked:q(id).value]));
   // Keep confirmations for maps used in other plans, but do not grow the cache indefinitely.
-  v.stops=[...confirmed].slice(-500);v.lastPlotted=Boolean(route);
+  v.stops=[...confirmed].slice(-500);v.lastPlotted=Boolean(route);v.via=via;
   localStorage.setItem(prefsKey,JSON.stringify(v));
  }catch{}
 }
@@ -56,7 +56,8 @@ function syncWorlds(from,to){
  const choices=(map?.worlds??[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(w=>[w.id,label(w)]);
  options(q('from'),[['','Select departure'],...choices],from);
  options(q('to'),[['','Select destination'],...choices],to);
- updateCross();renderStops();
+ via=via.filter(id=>choices.some(([v])=>v===id)&&id!==q('from').value&&id!==q('to').value);
+ updateCross();renderStops();renderBuilder();
 }
 function updateCross(){q('cross-row').hidden=!(map?.wide&&q('mode').value==='marked');}
 function renderStops(){
@@ -105,20 +106,73 @@ function startChartControls(){
   e.preventDefault();centerX+=d[0]*.13/chartZooms[zoomLevel];centerY+=d[1]*.13/chartZooms[zoomLevel];applyChartView();
  });
  canvas.addEventListener('pointerdown',e=>{
-  const svg=e.target.closest('svg');if(!svg||!zoomLevel||!e.isPrimary||e.button!==0)return;
+  didDrag=false;const svg=e.target.closest('svg');if(!svg||!zoomLevel||!e.isPrimary||e.button!==0)return;
   const rect=svg.getBoundingClientRect(),width=Number(svg.dataset.mapWidth),height=386;
   const scale=Math.min(rect.width/width,rect.height/height)*chartZooms[zoomLevel];
   if(!scale)return;
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,cx:centerX,cy:centerY,w:width*scale,h:height*scale};
-  canvas.setPointerCapture(e.pointerId);canvas.setAttribute('data-dragging','');
+  didDrag=false;
  });
  canvas.addEventListener('pointermove',e=>{
   if(drag?.id!==e.pointerId)return;
+  if(!didDrag&&Math.hypot(drag.x-e.clientX,drag.y-e.clientY)<5)return;
+  if(!didDrag){didDrag=true;canvas.setPointerCapture(e.pointerId);canvas.setAttribute('data-dragging','');}
   centerX=drag.cx+(drag.x-e.clientX)/drag.w;centerY=drag.cy+(drag.y-e.clientY)/drag.h;applyChartView();
+ });
+ canvas.addEventListener('click',e=>{
+  const id=e.target.closest('[data-map-stop]')?.getAttribute('data-map-stop');
+  if(building&&!didDrag&&id)addPick(id);
+  didDrag=false;
  });
  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
   if(drag?.id===e.pointerId){drag=null;canvas.removeAttribute('data-dragging');}
  });
+}
+function renderBuilder(){
+ const toggle=q('build-on-map');toggle.setAttribute('aria-pressed',String(building));
+ toggle.textContent=building?'Done picking':'Build route';
+ q('map-builder').hidden=!building&&!via.length;
+ const picked=building?buildPicks:[q('from').value,...via,q('to').value].filter(Boolean);
+ const pool=map?.worlds??[];
+ q('builder-picks').replaceChildren(...(picked.length?picked.map((id,i)=>{
+  const li=document.createElement('li'),w=pool.find(x=>x.id===id);
+  li.textContent=(i===0?'Departure: ':i===picked.length-1?'Destination: ':'Via: ')+(w?label(w):id);return li;
+ }):[]));
+ const available=pool.filter(w=>!picked.includes(w.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(w=>[w.id,label(w)]);
+ options(q('builder-system'),[['','Choose system'],...available]);
+ q('builder-system').disabled=!building||picked.length>=14;
+ q('builder-add').disabled=!building||picked.length>=14;
+ q('builder-undo').disabled=!building||!buildPicks.length;
+ q('builder-clear').disabled=!picked.length;
+ q('builder-plot').disabled=picked.length<2;
+}
+function reflectPicks(message=''){
+ const n=buildPicks.length;
+ q('from').value=buildPicks[0]??'';q('to').value=n>1?buildPicks[n-1]:'';
+ via=buildPicks.slice(1,-1);
+ reset();renderBuilder();q('builder-status').textContent=message;
+}
+function addPick(id){
+ if(!building||!map?.worlds.some(w=>w.id===id))return;
+ if(buildPicks.includes(id)){q('builder-status').textContent='Already picked. Undo the last pick or keep building.';return;}
+ if(buildPicks.length>=14){q('builder-status').textContent='The builder supports up to 12 waypoints.';return;}
+ buildPicks.push(id);reflectPicks(buildPicks.length===1?'Departure set. Pick your next stop.':'Stop added. Plot now or pick another stop.');
+}
+function startBuilder(){
+ q('build-on-map').onclick=()=>{
+  building=!building;
+  buildPicks=[];
+  q('builder-status').textContent=building?'Click a system dot to start a new route.':'';
+  renderBuilder();chart();
+ };
+ q('builder-add').onclick=()=>{addPick(q('builder-system').value);q('builder-system').focus();};
+ q('builder-system').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addPick(q('builder-system').value);}});
+ q('builder-undo').onclick=()=>{buildPicks.pop();reflectPicks('Last pick removed.');};
+ q('builder-clear').onclick=()=>{building=true;buildPicks=[];reflectPicks('Click a system dot to start.');};
+ q('builder-plot').onclick=()=>{
+  plan();
+  q('builder-status').textContent=route?'Plotted '+route.legs.length+' drill'+(route.legs.length===1?'':'s')+' · '+num(route.days)+' days. See the itinerary for details.':q('status').textContent;
+ };
 }
 function chart(){
  q('chart-view').querySelector('.map-controls').hidden=!map;
@@ -126,7 +180,8 @@ function chart(){
  const size=20;
  const elem=(name,attrs)=>{const el=document.createElementNS(svgNS,name);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;};
  const svg=elem('svg',{'data-map-width':(map.wide?16:8)*30+24,viewBox:'0 0 '+((map.wide?16:8)*30+24)+' 386',role:'img','aria-label':'Sector map showing systems and plotted route'});
- const byId=new Map(map.worlds.map(w=>[w.id,w]));
+ const byId=new Map(map.worlds.map(w=>[w.id,w])),picked=[q('from').value,...via,q('to').value].filter(Boolean);
+ if(building)svg.setAttribute('data-building','');
  for(let c=1;c<=(map.wide?16:8);c++)for(let r=1;r<=10;r++){
   const [x,y]=point(c,r,size);
   svg.append(elem('polygon',{points:Array.from({length:6},(_,i)=>(x+size*Math.cos(i*Math.PI/3))+','+(y+size*Math.sin(i*Math.PI/3))).join(' '),fill:c>8?'#1b3348':'#172b3c',stroke:'#416071','stroke-width':'.65'}));
@@ -143,9 +198,13 @@ function chart(){
   svg.append(elem('line',{x1:x,y1:y,x2,y2,stroke:'#a4f4c1','stroke-width':2.3,'stroke-dasharray':leg.marked?'none':'3 3'}));
  }
  for(const w of byId.values()){
-  const [x,y]=markerPoint(w,size), active=[q('from').value,q('to').value].includes(w.id), ref=route?.legs.some(l=>l.refuel&&l.from.id===w.id);
+  const [x,y]=markerPoint(w,size), order=picked.indexOf(w.id),active=order!==-1,ref=route?.legs.some(l=>l.refuel&&l.from.id===w.id);
   const dot=elem('circle',{cx:x,cy:y,r:active?5:ref?4:2.7,fill:active?'#ffc691':ref?'#a4f4c1':'#dbeef6'});const title=elem('title',{});title.textContent=label(w);dot.append(title);svg.append(dot);
-  if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle'});t.textContent=w.name;svg.append(t);}
+  if(active){const t=elem('text',{x,y:y+13,fill:'#ffe5c6','font-size':9,'text-anchor':'middle','pointer-events':'none'});t.textContent=(building?order+1+'. ':'')+w.name;svg.append(t);}
+  if(building){
+   const hit=elem('circle',{cx:x,cy:y,r:7.3,fill:'transparent','data-map-stop':w.id,class:'map-stop-target'});
+   const tip=elem('title',{});tip.textContent='Pick '+label(w);hit.append(tip);svg.append(hit);
+  }
  }
  q('chart').replaceChildren(svg);applyChartView();
 }
@@ -159,12 +218,12 @@ function plan(){
   if(!map)throw Error('Save a map in Sector Creator first.');
   const fuel=q('fuel').value;
   if(fuel==='')throw Error('Enter your starting fuel loads.');
-  const settings={origin:from,destination:to,rate:profile.rate,capacity:profile.capacity,startingFuel:Number(fuel),trim:q('trim').checked,mode:q('mode').value,cross:q('cross').checked,priority:q('priority').value,fuelPolicy:q('fuel-policy').value,stops:map.worlds.filter(w=>confirmed.has(sectorStop(w))).map(w=>w.id)};
+  const settings={origin:from,destination:to,rate:profile.rate,capacity:profile.capacity,startingFuel:Number(fuel),trim:q('trim').checked,mode:q('mode').value,via,cross:q('cross').checked,priority:q('priority').value,fuelPolicy:q('fuel-policy').value,stops:map.worlds.filter(w=>confirmed.has(sectorStop(w))).map(w=>w.id)};
   route=plot(map,settings);
   const a=map.worlds.find(w=>w.id===from),b=map.worlds.find(w=>w.id===to),direct=drill(a,b,profile.rate,settings.trim);
   const head='<p><strong>'+esc(label(a))+' to '+esc(label(b))+'</strong><br>Direct: '+direct.hexes+' hex'+(direct.hexes===1?'':'es')+(direct.inRange?' · within drive range (rutter and fuel still required)':' · exceeds Spike-'+profile.rate+' range')+'.</p>';
   if(!route){
-   q('result').innerHTML=head+'<p class="warn">No route under these settings. Check available fuel, confirmed stops, the marked-route filter, or drive range.</p><p>Switch to assumed fuel for a provisional route; it will flag where fuel needs confirming.</p>';
+   q('result').innerHTML=head+(via.length?'<p>The route could not reach every picked waypoint in order.</p>':'')+'<p class="warn">No route under these settings. Check available fuel, confirmed stops, the marked-route filter, or drive range.</p><p>Switch to assumed fuel for a provisional route; it will flag where fuel needs confirming.</p>';
    status('No route found.',true);
   }else{
    const legs=route.legs;
@@ -230,7 +289,7 @@ function start(){
  load();
  const handoff=chartHandoff(location.href,listSectors(localStorage).map(r=>r.state));
  if(handoff){
-  Object.assign(prefs,handoff);
+  Object.assign(prefs,handoff);prefs.via=[];
   const url=new URL(location.href);
   for(const key of ['chartWest','chartEast','chartFrom','chartTo'])url.searchParams.delete(key);
   history.replaceState(history.state,'',url);
@@ -238,11 +297,15 @@ function start(){
  for(const id of ['priority','mode','fuel-policy','trim','cross']){
   const el=q(id),v=prefs[id];if(el.type==='checkbox')el.checked=v===true;else if([...el.options].some(o=>o.value===v))el.value=v;
  }
- startChartControls();sources(true);chart();if(handoff)save();
+ via=Array.isArray(prefs.via)?[...new Set(prefs.via)].slice(0,12):[];
+ startChartControls();startBuilder();sources(true);chart();if(handoff)save();
  if(prefs.lastPlotted&&q('from').value&&q('to').value)plan();
  else if(!map)q('result').textContent='Save a sector in Sector Creator, then return here.';
  q('planner').addEventListener('submit',e=>{e.preventDefault();plan();});
  for(const id of ids)q(id).addEventListener('change',()=>{
+  if(['west','east','from','to'].includes(id)){
+   via=[];building=false;buildPicks=[];q('builder-status').textContent='';renderBuilder();
+  }
   if(id==='west'){syncEast(q('east').value);syncWorlds('','');}
   if(id==='east')syncWorlds('','');
   if(id==='ship')syncShip(true);

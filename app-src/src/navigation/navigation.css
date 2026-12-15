@@ -24,3 +24,14 @@
 #chart-dialog::backdrop{background:#000c}
 #chart-dialog #chart svg{height:74dvh;max-height:none}
 @media(max-width:500px){#chart-expand{margin-inline-start:0}#chart-dialog #chart svg{height:68dvh}}
+
+.map-stop-target{cursor:pointer}
+.map-stop-target:hover{fill:#ffc69155;stroke:#ffe5c6;stroke-width:1.2}
+#chart[data-dragging] .map-stop-target{cursor:grabbing}
+#build-on-map[aria-pressed=true]{background:#a7e5da;color:#10262d}
+.plot-builder{margin:.65rem 0 0;border:1px solid #4a677b;border-radius:.5rem;padding:.65rem}
+.plot-builder p{margin:.15rem 0 .45rem}.plot-builder ol{margin:.5rem 0;display:flex;flex-wrap:wrap;gap:.3rem .7rem;padding-left:1.7rem}
+.plot-builder select{font:inherit;color:#edf8fa;background:#101c29;border:1px solid #547383;border-radius:.45rem;padding:.4rem;max-width:100%}
+.plot-builder #builder-status:empty{display:none}
+.plot-builder #builder-status{margin:.45rem 0 0;color:#bcebe2}
+#chart-dialog:has(.plot-builder:not([hidden])) #chart svg{height:55dvh}

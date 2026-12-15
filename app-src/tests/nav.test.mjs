@@ -152,3 +152,15 @@ test('chart zoom and pan clamp to the original hex drawing without changing it',
  const p=chartViewport(504,386,6,4,-2);
  assert.deepEqual([p.x,p.y,p.w,p.h],[378,0,126,96.5]);
 });
+
+test('required waypoints stay in click order without resetting fuel between them',()=>{
+ const m=atlas(sector('Local',[sys('A',1,3),sys('B',2,3),sys('C',3,3),sys('D',4,3)],[['A','B'],['B','C'],['C','D'],['A','D']]));
+ const opts={origin:'0:A',destination:'0:D',rate:3,capacity:3,startingFuel:3,mode:'marked',priority:'drills'};
+ assert.equal(plot(m,opts).legs.length,1);
+ const withStops=plot(m,{...opts,via:['0:B','0:C']});
+ assert.deepEqual(withStops.legs.map(l=>l.to.id),['0:B','0:C','0:D']);
+ assert.deepEqual(withStops.legs.map(l=>l.arrival),[2,1,0]);
+ assert.equal(plot(m,{...opts,via:['0:B','0:C'],startingFuel:2}),null);
+ assert.equal(plot(m,{...opts,via:['0:B','0:C'],startingFuel:2,stops:['0:B']}).refuels,1);
+ assert.throws(()=>plot(m,{...opts,via:['0:D']}),/distinct waypoints/);
+});
