@@ -250,16 +250,23 @@ test('portable app does not ship outbound links or document URLs',()=>{
  for(const m of f.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g))assert.match(m[1],/^#/);
 });
 
-test('public-facing hub has valid static routes and only the approved resource pages link out',()=>{
+test('public-facing hub has valid static routes and only approved pages and the exact splash cross-link link out',()=>{
  const fs=require('node:fs'),path=require('node:path');
  const dir=path.join(__dirname,'../dist/hub');
  const pages=['index.html','creator.html','shipyard.html','changelog.html','resources.html','usage.html'];
+ const traveller='https://owlsnestnh.github.io/Traveller-Tools/';
+ const crossLink='<a href="'+traveller+'">Traveller Tools</a>';
  for(const name of pages){
   const f=fs.readFileSync(path.join(dir,name),'utf8');
-  assert.doesNotMatch(f,/drive\.google|Crow-Memory|owlsnestnh\.github\.io\/Traveller-Tools|(?<=<title>)(?:Stars Without Number)/i);
+  const nav='<nav aria-label="Site navigation">';
+  if(name==='index.html'){
+   assert.ok(f.includes(nav+crossLink),'Traveller Tools is the first splash navigation link');
+   assert.equal(f.split(crossLink).length,2,'only one Traveller splash link');
+  }
+  assert.doesNotMatch(name==='index.html'?f.replace(nav+crossLink,nav):f,/drive\.google|Crow-Memory|owlsnestnh\.github\.io\/Traveller-Tools|(?<=<title>)(?:Stars Without Number)/i);
   for(const m of f.matchAll(/<(?:a|link)\b[^>]*\bhref="([^"]+)"/g)){
    const u=m[1];if(u.startsWith('#'))continue;
-   if(u.startsWith('https://')){assert.ok(['resources.html','usage.html'].includes(name),name+' outbound link '+u);continue;}
+   if(u.startsWith('https://')){assert.ok((name==='index.html'&&u===traveller)||['resources.html','usage.html'].includes(name),name+' outbound link '+u);continue;}
    assert.ok(fs.existsSync(path.join(dir,u.split('#')[0])),name+' missing '+u);
   }
  }
