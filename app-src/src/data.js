@@ -118,6 +118,19 @@ const packs={
  'Technician':[200,'Laser Pistol','Armored Undersuit','Monoblade Knife',['Type A Cell',4],'Backpack (TL0)','Dataslab','Postech Toolkit','Metatool',['Spare Parts',6]],
  'Thief':[25,'Laser Pistol','Armored Undersuit','Monoblade Knife','Climbing Harness','Low-light Goggles',['Type A Cell',2],'Backpack (TL0)','Compad','Metatool']
 };
+const arcaneFoci={
+ 'Armored Technique':['arcane',null,272,'Cast in some armor'],
+ 'Cross-Disciplinary Study':['arcane',null,272,'Learn an off-list spell'],
+ 'Imprinted Spell':['arcane',null,272,'Swap a prepared spell at casting time'],
+ 'Initiate of Healing':['arcane',null,272,'Convert a spell slot to healing'],
+ 'Limited Study':['arcane',null,272,'Learn a separate daily spell'],
+ 'Petty Sorceries':['arcane',null,273,'Produce harmless minor effects'],
+ 'Psychic Synergy':['arcane',null,273,'Trade between psychic and magical resources'],
+ 'Savage Sorcery':['arcane',null,273,'Unleash magical damage'],
+ 'Vast Erudition':['arcane',null,273,'Know the standard Arcanist list'],
+ 'War Caster':['arcane',null,273,'Hold a spell through injury']
+};
+Object.assign(foci,arcaneFoci);
 const classes=['Expert','Psychic','Warrior','Expert / Psychic','Expert / Warrior','Psychic / Warrior'];
 const source=Object.freeze({
  name:'Stars Without Number: Revised Edition',

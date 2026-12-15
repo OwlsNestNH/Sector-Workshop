@@ -6,6 +6,7 @@ const skills={
  Exert:'Use trained strength, speed, or endurance to do things like climb, swim, lift, or sprint.',
  Fix:'Build, repair, modify, or diagnose equipment and machinery.',
  Heal:'Diagnose a condition, stabilize an injured person, apply treatment, or provide longer-term care.',
+ Magic:'Recognize and understand arcane phenomena, or apply sorcery in uncertain situations. Intelligence is common; the task can call for a different attribute.',
  Know:'Recall or research scholarly, historical, cultural, or scientific information.',
  Lead:'Get people to follow your orders or example, and keep a group organized under pressure.',
  Notice:'Spot something hidden or out of place, pick up a detail, or see an ambush coming.',
@@ -118,7 +119,24 @@ const gear={
  'Distortion Cannon':'A pretech weapon capable of defeating some solid cover when a target’s exact position is known.'
 };
 // Original quick-reference wording, keyed to printed Revised Edition pages.
+Object.assign(foci,{
+ 'Armored Technique':['Cast in nonpowered armor up to Encumbrance 1 or powered armor at Encumbrance 0.','Armor no longer prevents casting.'],
+ 'Cross-Disciplinary Study':['Learn a castable spell outside your Magister school. It needs a source after character creation.','Learn one off-list spell for each castable spell level.'],
+ 'Imprinted Spell':['Choose a known spell you can cast instead of expending a prepared spell of equal or higher level.','You can change the imprinted spell at daily preparation.'],
+ 'Initiate of Healing':['Spend a slot as a Main Action invocation to heal a visible ally within 30 m. Heal 1d6 per slot level plus Magic.','Touch a willing patient to heal 1d6 per three levels, rounded up, and give them one System Strain.'],
+ 'Limited Study':['Choose a spell up to half your level rounded up. Cast it once a day without preparation, including in armor. It has its own use, not a class slot.','Learn another spell with the same limits and a separate daily use.'],
+ 'Petty Sorceries':['Perform harmless effects that fit your style. One per session can have practical use with GM approval. This focus has one rank.'],
+ 'Psychic Synergy':['Once daily, trade between psychic and arcane resources under the conditions on p. 273.','Use the conversion twice daily.'],
+ 'Savage Sorcery':['A Main Action magical bolt hits using Magic; damaging spells gain one damage per die. Apply the GM’s Adept ruling where relevant.','Convert an ordinary spell into a damaging blast under the conditions on p. 273.'],
+ 'Vast Erudition':['Know the standard first-level spells on your Arcanist list; learn four spells instead of two when leveling.','Know the standard list below your highest castable spell level.'],
+ 'War Caster':['Make a Physical save to keep casting after damage. Even on failure you retain the slot but lose the action.','You can finish a spell by accepting twice its level in damage; you finish even if the cost drops you to zero HP.']
+});
 const pages=[
+ [266,267,'Study and casting','The GM defines each spell list and Adept tradition. You can take Magic instead of a Know grant. Arcane spell level is limited to Magic rank plus one. Spells can be interrupted; invocations generally cannot.'],
+ [268,268,'Arcanist','Start with two first-level spells plus your Intelligence modifier and prepare one slot each day. Partial Arcanists advance in access at half level rounded up.'],
+ [269,269,'Magister','Start with two first-level spells from your school and three daily casts without preparation. Partial Magisters advance in access at half level rounded up. Keep their spell slots separate from Arcanist slots.'],
+ [270,271,'Adept','Build around a GM-approved supernatural tradition. Invocations, action types, and resources are specific to that tradition.'],
+ [272,273,'Arcane foci','These foci have their own prerequisites. Full Arcanists gain an extra arcane focus; Limited Study is available with GM approval even without an arcane class.'],
  [274,274,'Heroic starting characters','Choose the Heroic array or assign six 4d6 keep-three results freely. If no roll is 18, one may become 18. Starting HP uses half the maximum for the class and Constitution, rounded up. Starting focus slots remain unchanged.'],
  [275,275,'Heroic class benefits','Full Heroic classes gain combat or training benefits. Heroic Adventurers combine three partials or one ordinary full class and a different partial. Use one of your available Fray dice per round.'],
  [276,277,'Heroic combat at the table','Use Heroic damage conversion for personal combat and healing, and ignore Shock. Fray normally affects lesser foes; psychic Fray also reaches worthy foes. A survivable injury at zero HP auto-stabilizes a Heroic PC.'],

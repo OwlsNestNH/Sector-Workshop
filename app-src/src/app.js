@@ -84,7 +84,7 @@ function showTopic(kind,key,trigger){
    if(m.wild?.discipline===key)html+=li('Wild talent',m.wild.name);
    html+=book('pp. '+ps.page+'–'+(ps.page+1));
   }else{
-   html+=li('Checks','2d6 + skill rank + the attribute modifier that fits the task. When permitted, an untrained check is −1.')+book('pp. 7–8, 47');
+   html+=li('Checks','2d6 + skill rank + the attribute modifier that fits the task. When permitted, an untrained check is −1.')+book(key==='Magic'?'p. 266':'pp. 7–8, 47');
    if(key==='Punch')html+=li('Related focus',D.source.crossReferences.punchFocus+' (p. 23).');
   }
  }else if(kind==='focus'){
@@ -171,6 +171,7 @@ function showRules(name,trigger){
   const bySection={Attributes:[['Heroic array, rolled assignment and optional 18','p. 274']],Class:[['Heroic class choices and Fray dice','pp. 275–276']],Foci:[['Starting slots and later focus advancement','p. 274']],'Hit Points & Saves':[['Heroic HP uses half the maximum, rounded up','p. 274']]};
   if(bySection[name])references.unshift(...bySection[name]);
  }
+ if(name==='Space Magic')references.push(['Magic, traditions and casting','pp. 266–271'],['Arcane focus prerequisites','pp. 272–273']);
  if(name==='Background'&&Object.prototype.hasOwnProperty.call(D.backgrounds,s.background)) references.unshift([s.background+' background table','p. '+D.backgrounds[s.background].page]);
  if(name==='Foci') for(const f of [...new Set(s.foci)]) if(Object.prototype.hasOwnProperty.call(D.foci,f))references.push([f,'p. '+D.foci[f][2]]);
  if(name==='Training') for(const d of Object.keys(m.psychic))references.push([d+' discipline','p. '+D.psionics[d].page]);
@@ -181,7 +182,7 @@ const help=(t,p='')=>'<p class="help">'+h(t)+(p?' '+cited(p):'')+'</p>';
 const button=(text,act,opts={})=>'<button type="button" class="'+(opts.primary?'primary':'secondary')+'" data-action="'+h(act)+'"'+(opts.extra?' '+opts.extra:'')+'>'+h(text)+'</button>';
 const actions=(v)=>'<div class="actions">'+v+'</div>';
 const section=(name,tail,b)=>'<details class="section" data-section="'+h(name)+'"'+(opened.has(name)?' open':'')+'><summary><span>'+h(name)+'</span><span class="tail">'+h(tail)+'</span><button type="button" class="section-info" data-action="info" data-info="'+h(name==='Skills & Psionics'?'Training':name)+'" aria-label="'+h(name+' rules and page references')+'" title="Rules and page references">i</button></summary><div class="block">'+b+'</div></details>';
-const fociNames=sclass=>Object.entries(D.foci).filter(([n,[group]])=>(sclass==='General focus'||(sclass==='Expert bonus'&&group==='general')||(sclass==='Warrior bonus'&&group==='combat'))&&(n!=='Psychic Training'||s.className.includes('Psychic'))&&(n!=='Wild Psychic Talent'||!s.className.includes('Psychic'))).map(([n])=>n);
+const fociNames=slot=>Object.keys(D.foci).filter(n=>E.focusAllowed(s,slot,n));
 const optionsFor=q=>q.opts.map(o=>[o,{A:'+1 any attribute',M:'+2 mental attributes',P:'+2 physical attributes',Combat:'Any combat skill',Any:'Any non-psychic skill'}[o]??labels[o]??o]);
 const choices=(name)=>{const x=m.pending.filter(v=>v.section===name);return x.length?'<div class="choices">'+x.map(q=>selectLabel(q.label,'pick:'+q.key,q.value,optionsFor(q))).join('')+'</div>':'';};
 function afterDraftDeletion(latest){
@@ -330,7 +331,7 @@ function showFray(){
 function sectionClass(){
  const hero=E.isHero(s),cl=E.classesFor(s).map(k=>[k,E.classLabel({...s,className:k})]);
  return section('Class',s.className?E.classLabel(s):'Choose class','<div class="control-row">'+selectLabel('Class','class',s.className,cl)+button('Roll class','class-roll')+'</div>'+
-  (hero?help('A Heroic Adventurer takes three partial classes or one full normal class plus a different partial class. This release supports the nonmagical core classes. The random class button is a tool option.','p. 275'):
+  (E.hasMagic(s)?help(hero?'Choose a Heroic class or a Heroic Adventurer combination. Heroic Adept details require a GM-approved tradition.':'Arcanist, Magister, Adept, and Adventurer combinations are available. Regular classes are still available. The roll button samples the listed choices.','pp. 268–275'):hero?help('A Heroic Adventurer takes three partial classes or one full normal class plus a different partial class. This release supports the nonmagical core classes. The random class button is a tool option.','p. 275'):
   help('Adventurers combine two partial classes. The random-class button uses a uniform d6 over the six listed choices; that is a tool option, not a printed table.','pp. 16–18'))+
   showFray()+(m.classNotes.length?'<ul class="todo-list">'+m.classNotes.map(x=>'<li>'+h(x)+'</li>').join('')+'</ul>':''));
 }
@@ -362,6 +363,20 @@ function equipmentRows(print=false){
 function shopOptions(){
  return Object.values(D.catalog).filter(x=>x.name!=='Unarmed'&&x.name!=='Field Gear (custom)'&&(gearCategory==='all'||x.kind===gearCategory||(gearCategory==='armor'&&x.kind==='shield'))).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>[x.name,x.name+' · '+fmt(x.cost)+' cr']);
 }
+function magicCards(print=false){
+ if(!E.hasMagic(s))return '';
+ const rows=m.magicRows.map(r=>'<div class="desk"><h3>'+h(r.name)+' '+cited(r.page)+'</h3><p class="help">'+h(r.note)+'</p>'+
+ r.fields.map(f=>print?(f.value.trim()?'<p><strong>'+h(f.label)+':</strong> '+h(f.value)+'</p>':''):
+ f.list?selectLabel(f.label,'magic:'+f.key,f.value,f.list.filter(Boolean)):
+ '<label>'+h(f.label)+'<input maxlength="600" data-field="magic:'+h(f.key)+'" value="'+h(f.value)+'"></label>').join('')+'</div>').join('');
+ return print?(rows?'<div class="desk"><h2>Space Magic</h2>'+rows+'</div>':''):
+ section('Space Magic',m.magicRows.length?'Spells and traditions':'GM-approved magic',
+ help('Use your GM’s approved spells or invocations; no spell list is supplied by this chapter. Record choices here, then resolve casts and expenditure at the table.','pp. 266–273')+
+ (s.className.includes('Arcanist')||s.className.includes('Magister')?'<label class="gm-checkbox"><input type="checkbox" data-field="magic-flag:healing" '+(s.magic.healing?'checked':'')+'> My class list includes healing spells</label>':'')+
+ (s.className.includes('Adept')?'<label class="gm-checkbox"><input type="checkbox" data-field="magic-flag:adeptEffort" '+(s.magic.adeptEffort?'checked':'')+'> My Adept tradition uses its own Effort pool</label>':'')+
+ choices('Space Magic')+(rows||help('Choose a magic class or Limited Study to record spells or invocations. Regular classes remain available.','p. 266')));
+}
+const optRules=()=>[E.isHero(s)?'Heroic Characters, Deluxe, pp. 274–279':'',E.hasMagic(s)?'Space Magic, Deluxe, pp. 266–273':''].filter(Boolean).join('; ');
 function sectionGear(){
  const mode=selectLabel('Starting equipment','gear-mode',s.equipmentMode,[['pack','Select a package'],['buy','Roll credits and shop']],null);
  const buy='<div class="control-row">'+button(s.creditsDice?'Roll credits again':'Roll starting credits','credits',{primary:!s.creditsDice})+(s.creditsDice?'<span class="money">'+fmt(m.cash)+' credits left</span>':'')+'</div>'+
@@ -467,7 +482,7 @@ function weaponRows(){
  m.weapons.map(w=>'<tr><td>'+details('gear',w.name,w.name,'topic-name')+(w.page?' <span class="item-ref">'+cited('p. '+w.page,'gear',w.name)+'</span>':'')+'</td><td>'+E.sig(w.hit)+' ('+h(w.attr+(w.name==='Grenade'?', '+w.skill:'') )+')</td><td>'+h(w.damage)+'</td><td>'+(w.shock?h(w.shock+' / '+(w.vs==='any'?'any AC':w.vs)):'—')+'</td><td>'+h(w.range?w.range+(w.mag?' m · '+w.mag+' shots':' m'):'—')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function sheet(){
- return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+(E.isHero(s)?' + Deluxe Heroic Characters, pp. 274–279':'')+'</p>'+
+ return '<div class="desk"><p class="kicker">LEVEL 1 · CHARACTER RECORD</p><h2>'+h(s.identity.name||'Unnamed character')+'</h2><p class="small">'+h(classLabel(s.className))+(s.background?' · '+h(s.background):'')+'</p><p class="small">Rules reference: '+h(D.source.label)+(optRules()?' + '+h(optRules()):'')+'</p>'+
     actions(button('Print / Save PDF','print',{primary:true})+button('Export JSON','export')+button('Import JSON','import'))+
     (m.checks.some(c=>c.kind==='required')?'<p class="warning">Draft: some required choices are still open.</p>':'')+
     '<p class="sheet-info"><span><strong>Homeworld:</strong> '+h(s.identity.homeworld||'—')+'</span><span><strong>Languages:</strong> '+h(s.identity.languages||'—')+'</span></p><p><strong>Goal:</strong> '+h(s.identity.goal||'—')+'</p>'+summaryStats()+
@@ -475,15 +490,16 @@ function sheet(){
     '<button type="button" class="chip attr-chip" data-action="attribute-info" data-attr="'+k+'" aria-label="'+labels[k]+' '+m.attrs[i]+', '+E.sig(m.mods[k])+' modifier; skill pairings" title="'+labels[k]+' skill pairings">'+k+' '+m.attrs[i]+' ('+E.sig(m.mods[k])+')</button>').join('')+'</div></div>'+
     '<div class="desk"><h2>Skills & Foci</h2>'+skillChips(m.skills)+focusChips()+psiChips()+
     showFray()+m.classNotes.map(n=>'<p class="small">'+h(n)+'</p>').join('')+(m.focus['Unique Gift']?'<p><strong>Unique Gift:</strong> '+h(s.picks.gift)+'</p>':'')+'</div>'+
-    '<div class="desk"><h2>Combat & Equipment</h2>'+(E.isHero(s)?help('Heroic damage and healing use the conversion on p. 276. Ignore Shock; a survivable injury at zero HP normally auto-stabilizes. Vehicle and ship damage is handled separately.','pp. 276–277'):'')+weaponRows()+equipmentRows(true)+'</div>'+
+    magicCards(true)+'<div class="desk"><h2>Combat & Equipment</h2>'+(E.isHero(s)?help('Heroic damage and healing use the conversion on p. 276. Ignore Shock; a survivable injury at zero HP normally auto-stabilizes. Vehicle and ship damage is handled separately.','pp. 276–277'):'')+weaponRows()+equipmentRows(true)+'</div>'+
     (s.identity.notes?'<div class="desk"><h2>Notes</h2><p class="sheet-note">'+h(s.identity.notes)+'</p></div>':'');
 }
 function render(full=true){
  m=E.compute(s);
  $('#heroic-mode').checked=E.isHero(s);
- $('#gm-rules-mode').textContent=E.isHero(s)?'· Heroic':'· Core';
- $('#rules-reference').textContent='Rules reference: '+D.source.label+(E.isHero(s)?' + Deluxe Heroic Characters, pp. 274–279':'');
- if(full)$('#sections').innerHTML=[sectionIdentity(),sectionAttributes(),sectionBackground(),sectionClass(),sectionFoci(),sectionTraining(),sectionGear(),sectionHP()].join('');
+ $('#space-magic').checked=E.hasMagic(s);
+ $('#gm-rules-mode').textContent='· '+(E.isHero(s)?'Heroic':'Core')+(E.hasMagic(s)?' + Space Magic':'');
+ $('#rules-reference').textContent='Rules reference: '+D.source.label+(optRules()?' + '+optRules():'');
+ if(full)$('#sections').innerHTML=[sectionIdentity(),sectionAttributes(),sectionBackground(),sectionClass(),sectionFoci(),sectionTraining(),magicCards(),sectionGear(),sectionHP()].join('');
  renderDraftPicker();
  $('#audit-count').textContent=s.audit.length;
  for(const b of $$('[data-dice]'))b.setAttribute('aria-pressed',String(b.dataset.dice===(memory.dice??'digital')));
@@ -543,10 +559,11 @@ document.addEventListener('toggle',ev=>{
 document.addEventListener('change',ev=>{
  const n=ev.target, field=n.dataset.field,v=n.value;
  if(n.id==='draft-select'){sampleDraft(v);return;}
- if(n.id==='heroic-mode'){
-  const hero=n.checked;if(hero===E.isHero(s))return;
-  openDraft(E.initial(undefined,undefined,{heroic:hero}));$('#gm-options').open=true;
-  status((hero?'New Heroic':'New Core')+' draft started. Your previous draft was kept.');return;
+ if(n.id==='heroic-mode'||n.id==='space-magic'){
+  const heroic=$('#heroic-mode').checked,spaceMagic=$('#space-magic').checked;
+  if(heroic===E.isHero(s)&&spaceMagic===E.hasMagic(s))return;
+  openDraft(E.initial(undefined,undefined,{heroic,spaceMagic}));$('#gm-options').open=true;
+  status('New '+(heroic?'Heroic':'Core')+(spaceMagic?' + Space Magic':'')+' draft started. Your previous draft was kept.');return;
  }
  if(n.id==='gear-filter'){gearCategory=v;$('#gear-item').innerHTML=opts(shopOptions(),'');$('#catalog-details').disabled=true;return;}
  if(n.id==='gear-item'){$('#catalog-details').disabled=!v;return;}
@@ -563,6 +580,8 @@ document.addEventListener('change',ev=>{
  if(field.startsWith('identity:')){action={type:'IDENTITY',key:field.split(':')[1],value:v};redraw=false;}
  else if(field.startsWith('hero-attr:'))action={type:'ASSIGN_HERO_ROLL',index:+field.split(':')[1],value:+v};
  else if(field.startsWith('attr:'))action={type:'ASSIGN',index:+field.split(':')[1],value:+v};
+ else if(field.startsWith('magic:'))action={type:'MAGIC_TEXT',key:field.split(':')[1],value:v};
+ else if(field.startsWith('magic-flag:'))action={type:'MAGIC_FLAG',key:field.split(':')[1],value:n.checked};
  else if(field.startsWith('focus:'))action={type:'FOCUS',index:+field.split(':')[1],value:v};
  else if(field.startsWith('equip:'))action={type:'EQUIP',kind:field.split(':')[1],value:v};
  else if(field.startsWith('place:'))action={type:'PLACE',id:field.split(':')[1],value:v};
@@ -621,7 +640,7 @@ document.addEventListener('click',ev=>{
  case 'remove':record({type:'REMOVE',id:b.dataset.id});break;
  case 'view-audit':showView('audit');$('#tab-audit').focus();break;
  case 'export':
-  download(fileName()+'.json',JSON.stringify({game:'Stars Without Number Revised',format:'swn-character-v1',source: D.source,...(E.isHero(s)?{optionalRules:'Heroic Characters, Deluxe, pp. 274–279'}:{}),character:s,calculations:m.trace,validation:m.checks},null,2),'application/json');status('Exported character JSON with its audit trail.');break;
+  download(fileName()+'.json',JSON.stringify({game:'Stars Without Number Revised',format:'swn-character-v1',source: D.source,...(optRules()?{optionalRules:optRules()}:{}),character:s,calculations:m.trace,validation:m.checks},null,2),'application/json');status('Exported character JSON with its audit trail.');break;
  case 'audit-export': download(fileName()+'-Audit.md',auditFile(),'text/markdown');status('Exported the readable audit.');break;
  case 'import':$('#import-file').click();break;
  case 'print':showView('sheet');window.print();break;

@@ -239,7 +239,7 @@ test('physical totals survive array/roll changes and version-one import',()=>{
 test('inline help covers every core skill and focus',()=>{
  const H=require('../src/help.js');
  for(const n of [...D.skills,...Object.keys(D.psionics)])assert.ok(H.skills[n]?.length>10,n);
- for(const n of Object.keys(D.foci))assert.equal(H.foci[n]?.length,2,n);
+ for(const n of Object.keys(D.foci))assert.equal(H.foci[n]?.length,n==='Petty Sorceries'?1:2,n);
  for(const name of ['Compad','Lazarus Patch','Postech Toolkit','Type A Cell'])assert.ok(H.gear[name]?.length>10,name);
 });
 test('portable app does not ship outbound links or document URLs',()=>{
@@ -466,4 +466,77 @@ test('Heroic combat leaves the gear damage expression but turns off Shock',()=>{
  assert.equal(r.weapons[0].shock,0);
  assert.match(r.trace.find(x=>x.label==='Heroic combat').value,/Shock is off/);
  assert.doesNotThrow(()=>E.importState(E.initial()));
+});
+
+test('Space Magic is opt-in, keeps Core classes and validates all class combinations',()=>{
+ const core=E.initial(),magic=E.initial(undefined,undefined,{spaceMagic:true}),both=E.initial(undefined,undefined,{heroic:true,spaceMagic:true});
+ assert.deepEqual(E.classesFor(core),D.classes);
+ assert.equal(E.hasMagic(core),false);
+ assert.throws(()=>apply(core,{type:'CLASS',value:'Arcanist'}),/Unknown class/);
+ assert.equal(E.classesFor(magic).length,21);
+ assert.equal(E.classesFor(both).length,56);
+ for(const s of [magic,both]){
+  for(const c of E.classesFor(s)){
+   const state=apply(s,{type:'CLASS',value:c});
+   assert.equal(E.importState({character:state}).className,c);
+   if(E.isHero(s))assert.ok(E.compute(state).fray.every(f=>[4,6,8].includes(f.sides)));
+  }
+  const rolled=apply(s,{type:'CLASS_ROLL',dice:[E.classesFor(s).length],method:'manual'});
+  assert.equal(E.importState(rolled).className,E.classesFor(s).at(-1));
+ }
+});
+test('Arcanist calculates spells, grants Magic and a separate arcane focus, and audits notes',()=>{
+ let s=E.initial(undefined,undefined,{spaceMagic:true});
+ s=apply(s,{type:'ASSIGN',index:3,value:14});
+ s=apply(s,{type:'CLASS',value:'Arcanist'});
+ s=apply(s,{type:'HP',dice:[5]});
+ let m=E.compute(s);
+ assert.equal(m.skills.Magic,0);
+ assert.equal(m.hp,4);
+ assert.deepEqual(m.slots,['General focus','Arcane bonus']);
+ assert.equal(m.magicRows[0].fields.filter(f=>f.key.includes('-spell-')).length,3);
+ assert.throws(()=>apply(s,{type:'FOCUS',index:1,value:'Die Hard'}),/match/);
+ s=apply(s,{type:'FOCUS',index:1,value:'Vast Erudition'});
+ assert.match(E.compute(s).magicRows[0].note,/standard level-one/);
+ s=apply(s,{type:'MAGIC_TEXT',key:'Arcanist-list',value:'Table-approved list'});
+ assert.equal(s.audit.at(-1).source,'pp. 268–269');
+ assert.equal(E.importState(s).magic.text['Arcanist-list'],'Table-approved list');
+});
+test('partial casting classes keep separate allowances and suppress Warrior base attack at first level',()=>{
+ let s=E.initial(undefined,undefined,{spaceMagic:true});
+ s=apply(s,{type:'CLASS',value:'Arcanist / Magister'});
+ assert.deepEqual(E.compute(s).magicRows.map(r=>r.name),['Arcanist','Magister']);
+ assert.deepEqual(E.compute(s).slots,['General focus']);
+ s=apply(s,{type:'CLASS',value:'Magister / Warrior'});
+ s=apply(s,{type:'HP',dice:[6]});
+ assert.equal(E.compute(s).bab,0);
+ assert.equal(E.compute(s).hp,7);
+});
+test('Heroic full casters get distinct first-level benefits and restricted arcane foci work',()=>{
+ let s=E.initial(undefined,undefined,{spaceMagic:true,heroic:true});
+ s=apply(s,{type:'CLASS',value:'Magister'});
+ assert.match(E.compute(s).magicRows[0].note,/3 level-one spells known/);
+ assert.throws(()=>apply(s,{type:'FOCUS',index:0,value:'Initiate of Healing'}),/match/);
+ s=apply(s,{type:'MAGIC_FLAG',key:'healing',value:true});
+ s=apply(s,{type:'FOCUS',index:0,value:'Initiate of Healing'});
+ s=apply(s,{type:'MAGIC_TEXT',key:'Magister-spell-0',value:'Star Glimmer'});
+ assert.throws(()=>apply(s,{type:'MAGIC_TEXT',key:'Magister-atwill',value:'An unknown spell'}),/available/);
+ s=apply(s,{type:'MAGIC_TEXT',key:'Magister-atwill',value:'Star Glimmer'});
+ assert.equal(E.compute(s).focus['Initiate of Healing'],1);
+ assert.equal(E.compute(s).fray[0].worthy,true);
+ s=apply(s,{type:'CLASS',value:'Arcanist'});
+ assert.match(E.compute(s).magicRows[0].note,/two level-one slots; one additional flexible slot/);
+ s=apply(s,{type:'CLASS',value:'Arcanist + Partial Warrior'});
+ assert.match(E.compute(s).magicRows[0].note,/Prepare one level-one slot/);
+});
+test('regular classes in magic campaigns can substitute Magic for Know and take Limited Study',()=>{
+ let s=E.initial(undefined,undefined,{spaceMagic:true});
+ s=apply(s,{type:'CLASS',value:'Expert'});
+ s=apply(s,{type:'BACKGROUND',value:'Clergy'});
+ const choice=E.compute(s).pending.find(p=>p.key.startsWith('magic-know-'));
+ assert.ok(choice);
+ s=apply(s,{type:'PICK',key:choice.key,value:'Magic'});
+ assert.equal(E.compute(s).skills.Magic,0);
+ s=apply(s,{type:'FOCUS',index:0,value:'Limited Study'});
+ assert.equal(E.compute(s).magicRows[0].fields[0].key,'limited-0');
 });
