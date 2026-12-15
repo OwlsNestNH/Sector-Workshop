@@ -103,8 +103,9 @@ export function readDraft(s){
   return a.dice!==undefined&&(!d||!Array.isArray(a.dice)||a.dice.length!==d.n||a.dice.some(x=>!between(x,1,d.sides)))||
    a.rerolls!==undefined&&(!tagField(a.key)||!Array.isArray(a.rerolls)||a.rerolls.length>40||a.rerolls.some(x=>!between(x,1,100)));
  }))err('Invalid audit log.');
+ if(s.sectorBinding!==undefined&&(!s.sectorBinding||!str(s.sectorBinding.sector,100)||!/^[a-z0-9-]+$/i.test(s.sectorBinding.sector)||!str(s.sectorBinding.base,8500)))err('Invalid sector link.');
  // Only read known fields; an import cannot smuggle extra properties into exports.
- return {version:1,id:s.id,...Object.fromEntries(Object.keys(textKeys).map(k=>[k,s[k]])),rows:Object.fromEntries(fields.map(k=>[k,{value:s.rows[k].value,locked:s.rows[k].locked}])),audit:s.audit.map(a=>({key:a.key,kind:a.kind,result:a.result,page:a.page,...(a.dice?{dice:[...a.dice]}:{}),...(a.rerolls?{rerolls:[...a.rerolls]}:{})}))};
+ return {version:1,id:s.id,...(s.sectorBinding?{sectorBinding:{sector:s.sectorBinding.sector,base:s.sectorBinding.base}}:{}),...Object.fromEntries(Object.keys(textKeys).map(k=>[k,s[k]])),rows:Object.fromEntries(fields.map(k=>[k,{value:s.rows[k].value,locked:s.rows[k].locked}])),audit:s.audit.map(a=>({key:a.key,kind:a.kind,result:a.result,page:a.page,...(a.dice?{dice:[...a.dice]}:{}),...(a.rerolls?{rerolls:[...a.rerolls]}:{})}))};
 }
 export function worldHooks(s){return ['tag1','tag2'].map(k=>tags.find(t=>t.face===s.rows[k].value)).filter(Boolean);}
 export function warnings(s){

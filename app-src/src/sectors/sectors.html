@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sector Creator Beta · Sector Workshop</title><meta name="description" content="Create an SWN Revised sector and hand its map to your GM tools."><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="factions.css"><link rel="stylesheet" href="sectors.css"><script type="module" src="sectors.mjs"></script></head>
+<body><a class="skip" href="#main">Skip to sector map</a><header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Navigation"><a href="index.html#tools">Tools</a><a href="worlds.html">World &amp; Adventure</a><a href="factions.html">Factions</a><a href="changelog.html#sector-creator">Change log</a></nav></div></header>
+<main id="main" class="wrap"><div class="intro"><div><p class="eyebrow">GM MAP · SWN REVISED</p><h1>Sector Creator</h1><p class="hero-copy">Chart the stars, prep a world, and link the map to your faction campaign.</p></div><span class="badge">Beta 0.1</span></div>
+<div class="card toolbar"><label>Saved sectors <select id="saved-sector"></select></label><div class="buttons"><button id="new" type="button">New blank sector</button><button id="example" type="button">Try example</button><button id="backup" type="button">Export backup</button><button id="import" type="button">Import backup</button><input id="file" type="file" accept=".json,application/json" hidden></div></div>
+<p id="status" class="message" role="status" aria-live="polite"></p>
+<div class="sector-layout">
+<div class="stack">
+<section class="card panel"><div class="map-head"><div><p class="eyebrow">8 × 10 HEX GRID</p><h2 id="map-title">Untitled sector</h2><p class="hint" id="map-tally"></p></div><div class="buttons"><button type="button" class="primary" id="roll-sector">Roll sector</button><button class="ref" type="button" data-help="sector">ⓘ pp. 130–131</button></div></div>
+<p class="hint">Click a hex. Occupied hexes select a system; an empty hex is ready for a new system. Keyboard: Tab into the grid, move with the arrow keys, then Enter.</p>
+<div class="buttons view-menu" id="map-views" aria-label="Map view"></div><div class="map-frame"><svg id="map" viewBox="-7 -9 473 680" aria-label="GM sector map"></svg></div>
+<div class="map-key" aria-label="Map legend"><span><i></i> System</span><span><i class="locked"></i> Locked system</span><span><i class="line"></i> Trade route</span><span><i class="line long"></i> Route beyond Spike-3</span></div>
+<p class="hint" id="map-warnings"></p><button type="button" id="export-map">Download current GM map (SVG)</button></section>
+<details class="card panel"><summary>Sector audit</summary><div id="audit"></div></details>
+</div>
+<aside class="stack">
+<section class="card panel"><p class="eyebrow">SECTOR SETTINGS</p><form id="name-form" class="row-form"><label>Sector name <input id="name" maxlength="120" required></label><button type="submit">Save name</button></form>
+<p class="hint">Sector links open the same local map in this browser. They do not upload or share your campaign.</p>
+<a class="button primary" id="begin-faction" href="factions.html">Open in Faction Tracker</a></section>
+<section class="card panel" id="system-panel"><p class="eyebrow">SYSTEM EDITOR</p><div id="system"></div></section>
+<details class="card panel" open><summary>Trade routes</summary><div id="routes"></div></details>
+</aside>
+</div></main>
+<dialog id="rules"><h2 id="rules-title"></h2><p id="rules-body"></p><form method="dialog"><button autofocus>Close</button></form></dialog>
+<footer class="wrap foot">Unofficial tool for <cite>Stars Without Number: Revised Edition</cite> by Kevin Crawford. Sector placement follows the approach on printed pp. 130–131. Sector and faction drafts save locally in this browser.</footer></body></html>

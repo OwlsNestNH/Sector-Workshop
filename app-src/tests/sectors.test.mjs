@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cells,views,viewCells,key,distance,connected,emptySector,editSector,rollSector,parseSector,sectorIndex,mergeFactionSector,profileKey} from '../src/sectors/sector-engine.mjs';
+import {boundWorld,pullProfile,pushProfile} from '../src/sectors/sector-world-bridge.mjs';
+import {sectorArgs,sectorLink,getSector,writeSector,listSectors} from '../src/sectors/sector-store.mjs';
+import {apply as worldApply} from '../src/worlds/world-engine.mjs';
+import {readSaved,save as saveWorld} from '../src/worlds/world-store.mjs';
+import {blankFaction,newCampaign,reduce,stockAsset,readCampaign} from '../src/factions/faction-engine.mjs';
+import {persist as saveFaction,readSaved as readFactions} from '../src/factions/faction-store.mjs';
+let index=0;const id=()=>String(++index);
+const step=(s,type,opts={})=>editSector(s,{type,...opts});
+const route=(s,from,to,advanced=false)=>step(s,'route-add',{from,to,advanced,label:'Mail'});
+const sample=()=>{
+ let s=emptySector(id(),'Lantern Reach');const a=id(),b=id(),c=id();
+ s=step(s,'add',{id:a,q:2,r:3,name:'Lantern'});s=step(s,'add',{id:b,q:4,r:4,name:'Far Lantern'});
+ s=step(s,'add',{id:c,q:8,r:9,name:'Rift'});
+ s=route(s,a,b);
+ return {s,a,b,c};
+};
+const mem=()=>{const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k)??null};};
+function dice(seed){return n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return 1+Math.floor(seed/4294967296*n);};}
+test('one 8×10 map, four 4×5 views with global hex IDs and correct odd-column distance',()=>{
+ assert.equal(cells.length,80);
+ const sub=Object.keys(views).filter(x=>x!=='sector').flatMap(v=>{const a=viewCells(v);assert.equal(a.length,20);return a.map(x=>key(x.q,x.r));});
+ assert.equal(new Set(sub).size,80);assert.equal(key(5,6),'0506');assert.ok(viewCells('D').some(x=>key(x.q,x.r)==='0506'));
+ assert.equal(distance({q:1,r:1},{q:2,r:1}),1);
+ assert.equal(distance({q:2,r:1},{q:3,r:2}),1);
+ assert.equal(distance({q:1,r:1},{q:1,r:4}),3);
+ const {s}=sample();assert.equal(connected(s).length,2);
+});
+test('rolled sectors keep old positions and routes, produce unique tags and profile rows, and log rolls',()=>{
+ for(let n=1;n<=32;n++){
+  const {s,a}=sample(),locked=step(s,'lock',{id:a});
+  const d=rollSector(locked,dice(n*232+7),id);
+  assert.ok(d.systems.length>=21&&d.systems.length<=30);
+  assert.ok(d.systems.slice(3).every(w=>w.profile.tag1!==w.profile.tag2&&w.profile.tech));
+  assert.deepEqual(d.systems.slice(0,3),locked.systems);assert.deepEqual(d.routes,s.routes);
+  assert.match(d.audit.at(-1),/d8\/d10.*tag1.*tech/);
+  assert.deepEqual(parseSector(d),d);
+ }
+});
+test('system edits never reuse hexes, overwrite locks, or silently stretch routes',()=>{
+ const {s,a,b,c}=sample();
+ assert.throws(()=>step(s,'edit',{id:b,patch:{q:2,r:3}}),/own name and hex/);
+ assert.throws(()=>step(s,'edit',{id:b,patch:{name:'LANTERN'}}),/own name and hex/);
+ assert.throws(()=>step(s,'edit',{id:b,patch:{q:8,r:6}}),/exceeds Spike-3/);
+ assert.throws(()=>step(step(s,'lock',{id:b}),'edit',{id:b,patch:{name:'Brass'}}),/Unlock/);
+ assert.throws(()=>route(s,a,c),/Spike-3/);
+ const t=route(s,a,c,true);assert.equal(t.routes.length,2);
+ assert.throws(()=>route(t,c,a,true),/already exists/);
+ const removed=step(t,'remove',{id:a});assert.equal(removed.routes.length,0);
+});
+test('same-browser deep links contain only IDs, and stale map tabs cannot clobber edits',()=>{
+ const m=mem(),{s,a}=sample(),r=writeSector(m,s,null,id);
+ const url=new URL(sectorLink('worlds.html',s.id,a),'https://example.test/');
+ assert.deepEqual(sectorArgs(url.href),{sector:s.id,world:a});
+ assert.deepEqual(getSector(m,s.id),r);
+ assert.equal(listSectors(m).length,1);
+ assert.doesNotMatch(url.href,/Lantern/);
+ writeSector(m,step(s,'rename',{name:'New name'}),r.rev,id);
+ assert.throws(()=>writeSector(m,s,r.rev,id),/changed in another tab/);
+ assert.equal(getSector(m,s.id).state.name,'New name');
+ assert.equal(getSector(mem(),s.id),null);
+});
+test('opening and returning a world profile preserves job, rolls, notes, and player briefing',()=>{
+ const m=mem(),{s,a}=sample();const system=s.systems[0];
+ let world=boundWorld(s,system);
+ world={...world,title:'Keep this job',incident:'SECRET GM ISSUE',brief:'Player text'};
+ world=worldApply(world,{type:'roll',keys:['tech','tag1'],mode:'manual',rolls:{tech:[6,6],tag1:[52]}});
+ world=worldApply(world,{type:'text',key:'name',value:'New Lantern'});
+ const r=writeSector(m,s,null,id);
+ const {nextSector,next}=pushProfile(world,s);writeSector(m,nextSector,r.rev,id);
+ const saved=saveWorld(m,next,null,id);
+ assert.equal(getSector(m,s.id).state.systems[0].name,'New Lantern');
+ assert.equal(nextSector.systems[0].profile.tech,'TL5 · Surviving pretech');
+ assert.deepEqual(nextSector.routes,s.routes);
+ assert.ok(!JSON.stringify(nextSector).includes('SECRET GM ISSUE'));
+ assert.deepEqual(readSaved(m)[0].state,saved.state);
+ const again=boundWorld(nextSector,nextSector.systems[0],readSaved(m)[0].state);
+ assert.equal(again.title,'Keep this job');assert.equal(again.brief,'Player text');assert.equal(again.rows.tag1.value,52);
+ assert.equal(again.sectorBinding.base,profileKey(nextSector.systems[0]));
+ assert.throws(()=>pushProfile(world,nextSector),/changed since/);
+ const pulled=pullProfile(world,nextSector,nextSector.systems[0]);
+ assert.equal(pulled.incident,'SECRET GM ISSUE');
+ assert.equal(pulled.sectorBinding.base,profileKey(nextSector.systems[0]));
+ assert.equal(saved.state.id,a);
+});
+test('syncing mapped factions mid-turn is idempotent, updates locations by stable IDs, preserves state and is undoable',()=>{
+ const {s,a,b,c}=sample(),m=mem();
+ const f=blankFaction(id(),'Beacon Council','Lantern',{Force:3,Cunning:3,Wealth:4},12);
+ f.assets.push(stockAsset('cyberninjas',id(),'Far Lantern'));
+ f.assets[1].hp=3;f.moving={to:'Rift',left:2,tl:4};
+ let campaign=newCampaign(id(),'Our campaign');campaign.factions.push(f);
+ campaign=reduce(campaign,{type:'round',roll:1,mode:'manual'});
+ campaign=reduce(campaign,{type:'start'});
+ const old=campaign;
+ campaign=reduce(campaign,{type:'sector-link',index:sectorIndex(s)});
+ assert.equal(campaign.sector.routes[0].label,'Mail');
+ assert.equal(campaign.factions[0].assets[1].world,'Far Lantern');
+ assert.equal(campaign.factions[0].credits,old.factions[0].credits);
+ const modified=step(step(step(s,'edit',{id:a,patch:{name:'Anchor'}}),'edit',{id:b,patch:{name:'Outer Anchor'}}),'edit',{id:c,patch:{name:'New Rift'}});
+ const upd=reduce(campaign,{type:'sector-link',index:sectorIndex(modified)});
+ assert.equal(upd.factions[0].home,'Anchor');assert.equal(upd.factions[0].assets[1].world,'Outer Anchor');assert.equal(upd.factions[0].moving.to,'New Rift');
+ assert.equal(upd.factions[0].assets[1].hp,3);
+ assert.deepEqual(upd.turn,old.turn);assert.deepEqual(upd.order,old.order);assert.equal(upd.round,old.round);assert.equal(upd.cursor,old.cursor);
+ assert.deepEqual(upd.log.slice(0,old.log.length),old.log);
+ assert.deepEqual(upd.factions[0].assets.map(x=>x.id),old.factions[0].assets.map(x=>x.id));
+ assert.equal(reduce(upd,{type:'sector-link',index:sectorIndex(modified)}),upd);
+ assert.deepEqual(reduce(upd,{type:'undo'}),campaign);
+ saveFaction(m,upd,null,id);assert.deepEqual(readFactions(m)[0].state,readCampaign(upd));
+ const removed=step(modified,'remove',{id:b});
+ const keep=reduce(upd,{type:'sector-link',index:sectorIndex(removed)});
+ assert.equal(keep.factions[0].assets[1].world,'Outer Anchor');
+ assert.equal(keep.sector.worlds.find(w=>w.id===b).retired,true);assert.equal(keep.sector.routes.length,0);
+});
+test('rejects linking a campaign to a different sector and prevents collapsing two occupied locations',()=>{
+ const {s,a}=sample();
+ const game=newCampaign(id(),'Test');
+ const f1=blankFaction(id(),'First','Lantern',{Force:2,Cunning:2,Wealth:2});
+ const f2=blankFaction(id(),'Second','New Site',{Force:2,Cunning:2,Wealth:2});
+ game.factions.push(f1,f2);
+ const linked=mergeFactionSector(game,sectorIndex(s));
+ assert.throws(()=>mergeFactionSector(linked,{...sectorIndex(s),id:id()}),/different sector/);
+ const rename=step(s,'edit',{id:a,patch:{name:'New Site'}});
+ assert.throws(()=>mergeFactionSector(linked,sectorIndex(rename)),/same name/);
+ assert.equal(linked.factions[0].home,'Lantern');
+});

@@ -46,3 +46,4 @@ button:hover:not(:disabled){border-color:#e3fcf7}
 #news{margin-bottom:.6rem}dialog{background:#11263a;color:#f0f5fb;border:1px solid #698ca2;border-radius:.85rem;width:min(32rem,calc(100% - 2rem));padding:1.25rem}dialog::backdrop{background:#08111bc9}.foot{padding:1.8rem 0;font-size:.87rem}
 @media(max-width:780px){.desk-layout{grid-template-columns:1fr}.intro{padding-top:1.7rem}}
 @media print{header,.toolbar,button,.foot,.message{display:none!important}.desk-layout{display:block}}
+#sector-link{margin-bottom:1rem}

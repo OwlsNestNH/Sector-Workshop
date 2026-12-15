@@ -32,9 +32,16 @@ for(const [input,output] of [['societies.html','societies.html'],['societies.css
 }
 
 for(const name of ['factions.html','factions.css','factions.mjs','faction-engine.mjs','faction-catalog.mjs','faction-store.mjs']){
- fs.copyFileSync(path.join(root,'src','factions',name),path.join(hub,name));
+ const content=read('factions/'+name).replaceAll('../sectors/','./');
+ fs.writeFileSync(path.join(hub,name),content);
 }
 
 for(const name of ['worlds.html','worlds.css','worlds.mjs','world-data.mjs','world-engine.mjs','world-store.mjs','briefing-share.mjs','briefing.css','player-briefing.html','player-briefing.mjs']){
- fs.copyFileSync(path.join(root,'src','worlds',name),path.join(hub,name));
+ const content=read('worlds/'+name).replaceAll('../sectors/','./');
+ fs.writeFileSync(path.join(hub,name),content);
+}
+
+for(const name of ['sectors.html','sectors.css','sectors.mjs','sector-engine.mjs','sector-store.mjs','sector-world-bridge.mjs']){
+ const content=read('sectors/'+name).replaceAll('../worlds/','./');
+ fs.writeFileSync(path.join(hub,name),content);
 }

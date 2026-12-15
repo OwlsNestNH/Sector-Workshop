@@ -1,3 +1,6 @@
+import {getSector,writeSector,sectorArgs,sectorLink} from '../sectors/sector-store.mjs';
+import {boundWorld,pullProfile,pushProfile} from '../sectors/sector-world-bridge.mjs';
+import {profileKey} from '../sectors/sector-engine.mjs';
 import {briefingFragment} from './briefing-share.mjs';
 import {tags,stats,job} from './world-data.mjs';
 import {fields,worldFields,jobFields,newDraft,spec,apply,diceFor,randomRolls,worldHooks,warnings,outline,playerText,gmText,publicPitch} from './world-engine.mjs';
@@ -6,8 +9,20 @@ import {makeId,readSaved,save,importCopy} from './world-store.mjs';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const storage=localStorage;
-let saved=readSaved(storage)[0]??null;
+const loc=sectorArgs(location.href);
+const choices=readSaved(storage);
+const incoming=getSector(storage,loc.sector);
+const mapWorld=incoming?.state.systems.find(w=>w.id===loc.world);
+let warning='';
+let saved=loc.world?choices.find(r=>r.state.id===loc.world)??null:choices[0]??null;
 let s=saved?.state??newDraft(makeId());
+if(loc.world){
+ try{
+  if(!mapWorld)throw Error('This system is not in a sector saved in this browser.');
+  s=boundWorld(incoming.state,mapWorld,saved?.state);
+ }catch(e){warning=e.message;s=newDraft(makeId());saved=null;}
+}
+
 let pending=null, linkBrief=null;
 const dialog=$('physical');
 const helps={
@@ -22,7 +37,7 @@ function store(next,msg,refresh=true){
  s=r.state;saved=r;
  if(msg||r.conflict)status(r.conflict?'This draft changed in another tab. Your edits are in a separate copy.':msg);
  invalidateLink();
- if(refresh||r.conflict)render();else{summaries();updateSaved();}
+ if(refresh||r.conflict){updateAddress();render();}else{summaries();updateSaved();}
 }
 function updateSaved(){
  const list=readSaved(storage);
@@ -56,7 +71,7 @@ function summaries(){
  $('worldAlerts').innerHTML=warnings(s).map(m=>'<p class="inline-note hint">'+esc(m)+'</p>').join('');
 }
 function render(){
- invalidateLink();updateSaved();$('worldRows').innerHTML=worldFields.map(row).join('');$('jobRows').innerHTML=jobFields.map(row).join('');
+ renderSector();invalidateLink();updateSaved();$('worldRows').innerHTML=worldFields.map(row).join('');$('jobRows').innerHTML=jobFields.map(row).join('');
  for(const el of document.querySelectorAll('[data-text]'))setValue(el,s[el.dataset.text]);
  summaries();
 }
@@ -110,7 +125,7 @@ document.addEventListener('input',e=>{
   const state={...s,[k]:t.value};store(state,null,false);
  }catch(e){status('Draft not saved: '+e.message,true);}
 });
-$('saved').onchange=e=>{const r=readSaved(storage).find(x=>x.state.id===e.target.value);if(r){saved=r;s=r.state;render();status('Opened '+(s.name||'unnamed world')+'.');}};
+$('saved').onchange=e=>{const r=readSaved(storage).find(x=>x.state.id===e.target.value);if(r){saved=r;s=r.state;updateAddress();render();status('Opened '+(s.name||'unnamed world')+'.');}};
 $('new').onclick=()=>{try{store(newDraft(makeId()),'New world created. Other drafts remain saved.');}catch(e){status(e.message,true);}};
 $('example').onclick=()=>{
  try{
@@ -160,4 +175,40 @@ $('copyLink').onclick=async()=>{
   if($('shareUrl').value===text){$('shareUrl').focus();$('shareUrl').select();shareStatus('Link selected. Press Ctrl+C or Command+C to copy.');}
  }
 };
+function updateAddress(){
+ const url=s.sectorBinding?sectorLink('worlds.html',s.sectorBinding.sector,s.id):'worlds.html';history.replaceState(null,'',url);
+}
+function renderSector(){
+ const area=$('sector-link'),binding=s.sectorBinding;
+ area.hidden=!binding;if(!binding)return;
+ const r=getSector(storage,binding.sector),w=r?.state.systems.find(x=>x.id===s.id);
+ if(!w){area.innerHTML='<p>Linked system is missing from the map. Your local job draft is still available.</p>';return;}
+ const changed=profileKey(w)!==binding.base;
+ area.innerHTML='<p><strong>Linked sector:</strong> '+esc(r.state.name)+' · '+esc(w.name)+'</p>'+
+  '<p class="hint">'+(changed?'The map profile changed. Pull it before sending new changes.':w.locked?'System is locked on the map. Unlock it there before sending updates.':'Only the name, two tags and world profile sync. Job, GM notes and player briefing stay here.')+'</p>'+
+  '<div class="buttons"><a class="button quiet" href="'+esc(sectorLink('sectors.html',r.state.id,w.id))+'">Open sector map</a>'+
+  '<button type="button" id="pull-map">Pull world profile from map</button>'+
+  '<button type="button" id="push-map" '+(changed||w.locked?'disabled':'')+'>Send world profile to map</button></div>';
+}
+function currentMap(){
+ const r=getSector(storage,s.sectorBinding?.sector),w=r?.state.systems.find(x=>x.id===s.id);
+ if(!w)throw Error('The linked map system is missing in this browser.');
+ return {r,w};
+}
+document.addEventListener('click',e=>{
+ const k=e.target.closest('button')?.id;
+ if(!['pull-map','push-map'].includes(k))return;
+ try{
+  const {r,w}=currentMap();
+  if(k==='pull-map'){
+   if(confirm('Replace this draft’s world name, tags and environment with the map profile? The job and notes stay as they are.'))store(pullProfile(s,r.state,w),'Pulled the map profile. The job and notes were kept.');
+  }else{
+   const latest=readSaved(storage).find(entry=>entry.state.id===s.id);
+   if(latest&&latest.rev!==saved?.rev)throw Error('This world draft changed in another tab. Reopen it before syncing.');
+   const out=pushProfile(s,r.state);writeSector(storage,out.nextSector,r.rev);store(out.next,'World profile sent to the sector map. The job and notes were not sent.');
+  }
+ }catch(e){status(e.message,true);renderSector();}
+});
 render();
+
+if(warning)status(warning,true);

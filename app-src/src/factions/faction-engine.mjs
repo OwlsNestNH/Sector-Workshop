@@ -1,3 +1,4 @@
+import {mergeFactionSector,validateSectorIndex} from '../sectors/sector-engine.mjs';
 import {byId} from './faction-catalog.mjs';
 
 export const stats=['Force','Cunning','Wealth'];
@@ -62,6 +63,7 @@ export function newCampaign(id='campaign',name='Untitled sector'){
 }
 function coreValid(s){
  if(!s||s.version!==1||!idCheck(s.id)||!label(s.name)||!Array.isArray(s.factions)||s.factions.length>32||!integer(s.round,0,99999)||!length(s.news,10000))fail('Invalid campaign.');
+ if(s.sector!==undefined&&s.sector!==null)validateSectorIndex(s.sector);
  const ids=new Set();
  for(const f of s.factions){
   if(!idCheck(f.id)||ids.has(f.id)||!label(f.name)||!label(f.home)||!integer(f.tl,0,9)||!cost(f.credits)||!cost(f.xp)||!length(f.goal,400)||!length(f.tags,300)||!length(f.notes,4000)||!integer(f.reward,0,99)||!stats.every(k=>integer(f.ratings?.[k],1,8))||!integer(f.hp,0,maxHP(f))||!Array.isArray(f.assets)||f.assets.length>250)fail('Invalid faction profile.');
@@ -122,6 +124,11 @@ export function reduce(original,x){
  let f, a, other, detail='', pg='212–213';
  const ready=!s.order.length||s.cursor===s.order.length;
  switch(x.type){
+ case 'sector-link': {
+  const merged=mergeFactionSector(s,x.index);
+  if(JSON.stringify(s.sector)===JSON.stringify(merged.sector)&&JSON.stringify(s.factions)===JSON.stringify(merged.factions))return original;
+  s.sector=merged.sector;s.factions=merged.factions;
+  detail='Synced map '+s.sector.name+' · '+s.sector.worlds.filter(w=>!w.retired).length+' systems. Turn state, balances and audit history were kept.';pg='130–131';break;}
  case 'name': s.name=x.name;detail='Renamed sector: '+x.name;break;
  case 'faction-add':
   if(!ready)fail('Add new factions between rounds.');

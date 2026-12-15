@@ -2,7 +2,7 @@
 <body><a class="skip" href="#main">Skip to tracker</a><header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Navigation"><a href="index.html#tools">Tools</a><a href="changelog.html#factions">Change log</a><a href="resources.html">Resources</a></nav></div></header>
 <main id="main" class="wrap"><div class="intro"><div><p class="eyebrow">GM DESK · SWN REVISED</p><h1>Faction Turn Tracker</h1><p class="hero-copy">You pick the moves. The tracker handles the numbers and records what happened.</p></div><span class="badge">Beta 0.1</span></div>
 <div class="card toolbar" aria-label="Campaign controls"><label>Campaign <select id="campaign"></select></label><div class="buttons"><button id="new" type="button">New sector</button><button id="demo" type="button">Try demo</button><button id="backup" type="button">Export GM JSON</button><button id="importBtn" type="button">Import copy</button><input id="file" type="file" accept=".json,application/json" hidden><button id="undo" type="button">Undo last step</button></div></div>
-<p id="message" class="message" role="status" aria-live="polite"></p>
+<p id="message" class="message" role="status" aria-live="polite"></p><section id="sector-link" class="card panel" aria-label="Linked sector map"></section><datalist id="sector-systems"></datalist>
 <div class="desk-layout"><div class="stack">
 <details class="card panel" open><summary><span class="eyebrow">01</span> Turn desk</summary><div id="turn"></div></details>
 <details class="card panel" open><summary><span class="eyebrow">02</span> Factions and assets</summary><div id="roster"></div></details>

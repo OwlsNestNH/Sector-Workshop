@@ -1,3 +1,5 @@
+import {sectorIndex,key as hexKey,distance as hexDistance} from '../sectors/sector-engine.mjs';
+import {getSector,listSectors,sectorArgs,sectorLink} from '../sectors/sector-store.mjs';
 import {profiles,byId} from './faction-catalog.mjs';
 import {stats,actions,maxHP,baseIncome,dueList,income,firstDie,diceSpec,stockAsset,blankFaction,newCampaign,reduce,playerNews,demo} from './faction-engine.mjs';
 import {makeId,readSaved,persist,importCopy} from './faction-store.mjs';
@@ -5,7 +7,7 @@ import {makeId,readSaved,persist,importCopy} from './faction-store.mjs';
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pnum=(s,lo=0,hi=99999999)=>Number.isInteger(s)&&s>=lo&&s<=hi;
-const h=(label,name,value='',opt={})=>'<label'+(opt.wide?' class="wide"':'')+'>'+esc(label)+'<input name="'+name+'" type="'+(opt.num?'number':'text')+'" value="'+esc(value)+'" '+(opt.num?'min="'+(opt.min??0)+'" max="'+(opt.max??99999)+'" step="1"':'maxlength="'+(opt.max??120)+'"')+(opt.optional?'':' required')+'></label>';
+const h=(label,name,value='',opt={})=>'<label'+(opt.wide?' class="wide"':'')+'>'+esc(label)+'<input name="'+name+'" type="'+(opt.num?'number':'text')+'" value="'+esc(value)+'" '+(opt.num?'min="'+(opt.min??0)+'" max="'+(opt.max??99999)+'" step="1"':'maxlength="'+(opt.max??120)+'"')+(opt.optional?'':' required')+(['home','world'].includes(name)?' list="sector-systems"':'')+'></label>';
 const area=(label,name,value='',max=2000)=>'<label class="wide">'+esc(label)+'<textarea name="'+name+'" rows="2" maxlength="'+max+'">'+esc(value)+'</textarea></label>';
 const list=(label,name,rows,value='',empty=null)=>'<label>'+esc(label)+'<select name="'+name+'">'+(empty===null?'':'<option value="">'+esc(empty)+'</option>')+rows.map(([key,title])=>'<option value="'+esc(key)+'"'+(key===value?' selected':'')+'>'+esc(title)+'</option>').join('')+'</select></label>';
 const box=(label,name)=>'<label class="check wide"><input name="'+name+'" type="checkbox">'+esc(label)+'</label>';
@@ -37,6 +39,7 @@ const optnum=(d,k)=>num(d,k,null);
 let storage=localStorage;
 let saved=readSaved(storage)[0]??null;
 let s=saved?.state??newCampaign(makeId());
+const loc=sectorArgs(location.href);let selectedMap=loc.sector;
 let editFaction='', actionKey='attack', mode='digital', buyProfile='', sourceAsset='', defFaction='', defTarget='', site='';
 const find=id=>s.factions.find(f=>f.id===id);
 const cur=()=>find(s.order[s.cursor]);
@@ -215,7 +218,36 @@ function rulings(){
  ),'Record ruling');
 }
 let rulingFaction='';
+function sectorHandoff(){
+ const views=listSectors(storage);
+ const bound=s.sector?.id;
+ const preferred=bound||selectedMap;
+ if(preferred)selectedMap=preferred;
+ const latest=getSector(storage,preferred);
+ const heading='<h2>Sector map</h2>';
+ const options=views.map(r=>[r.state.id,r.state.name+' · '+r.state.systems.length+' systems']);
+ $('sector-systems').innerHTML=(s.sector?.worlds??[]).filter(w=>!w.retired).map(w=>'<option value="'+esc(w.name)+'">'+esc(hexKey(w.q,w.r)+(w.tl?' · '+w.tl:''))+'</option>').join('');
+ if(bound&&!latest){
+  $('sector-link').innerHTML=heading+'<p class="hint">This campaign is linked to '+esc(s.sector.name)+', but its map is not in this browser. Stored system names and turns are intact.</p>';
+  return;
+ }
+ if(!options.length){
+  $('sector-link').innerHTML=heading+'<p class="hint">You can link a local map when one is available. <a href="sectors.html">Open Sector Creator</a></p>';
+  return;
+ }
+ const offer=loc.sector&&bound&&loc.sector!==bound?'<p class="hint inline-note">This campaign is linked to a different map. Open another campaign or create a new one to link the sector you just opened.</p>':'';
+ $('sector-link').innerHTML=heading+'<p class="hint">'+(bound?'Match renamed systems by ID. Sync does not change turns, balances, or asset statistics.':'Link a saved map to the selected campaign. This does not replace the campaign, factions, or turn history.')+'</p>'+offer+
+  (bound?'<p><strong>'+esc(s.sector.name)+'</strong> · '+s.sector.worlds.filter(w=>!w.retired).length+' linked systems</p>':'')+
+  form('link-sector',bound?'':fields(list('Map to link','mapChoice',options,preferred,'Choose saved sector')),bound?'Sync system names from map':'Link map to this campaign')+
+  (latest?'<div class="buttons sectionlet"><a class="button quiet" href="'+esc(sectorLink('sectors.html',latest.state.id))+'">Open sector map</a></div>':'')+
+  (bound?'<details class="entry"><summary>Linked systems and trade routes</summary><ul>'+s.sector.worlds.map(w=>'<li>'+esc(hexKey(w.q,w.r)+' · '+w.name+(w.tl?' · '+w.tl:'')+(w.retired?' · off map':''))+'</li>').join('')+'</ul>'+
+    '<p><strong>Trade routes</strong></p><ul>'+((s.sector.routes??[]).map(r=>{
+      const a=s.sector.worlds.find(w=>w.id===r.from), b=s.sector.worlds.find(w=>w.id===r.to);
+      return '<li>'+esc(a.name+' ↔ '+b.name+' · '+hexDistance(a,b)+' hex'+(hexDistance(a,b)===1?'':'es')+(r.label?' · '+r.label:''))+'</li>';
+    }).join('')||'<li>No trade routes recorded.</li>')+'</ul></details>':'');
+}
 function render(){
+ sectorHandoff();
  const open=[...document.querySelectorAll('details[data-preserve][open]')].map(x=>x.dataset.preserve);
  const rows=readSaved(storage);
  $('campaign').innerHTML=(rows.some(r=>r.state.id===s.id)?'':'<option value="'+esc(s.id)+'">New unsaved sector</option>')+
@@ -231,6 +263,14 @@ function download(name,contents,mime){
 function run(kind,d){
  const f=cur();
  switch(kind){
+ case 'link-sector': {
+  const r=getSector(storage,s.sector?.id||val(d,'mapChoice'));
+  if(!r)throw Error('Choose a sector saved in this browser.');
+  if(!r.state.systems.length)throw Error('Add at least one system to the map before linking it.');
+  const next=reduce(s,{type:'sector-link',index:sectorIndex(r.state)});
+  if(next===s){say('This campaign is already up to date with the map.');return;}
+  selectedMap=r.state.id;keepState(next,'Linked '+r.state.name+'. Existing faction turns were preserved.');return;
+ }
  case 'name':return execute({type:'name',name:val(d,'name')});
  case 'faction': {
   const q=blankFaction(makeId(),val(d,'name'),val(d,'home'),Object.fromEntries(stats.map(k=>[k,num(d,k)])),num(d,'credits'),num(d,'tl'));
@@ -283,10 +323,11 @@ document.addEventListener('submit',e=>{
  const panel=f.closest('.panel');
  try{run(kind,data(f));}catch(e){say(e.message,true);panel?.querySelector('summary')?.focus();}
 });
-function resetSelectors(){editFaction='';rulingFaction='';buyProfile='';sourceAsset='';defFaction='';defTarget='';site='';seedProfile='';actionKey='attack';}
+function resetSelectors(){editFaction='';rulingFaction='';selectedMap=loc.sector;buyProfile='';sourceAsset='';defFaction='';defTarget='';site='';seedProfile='';actionKey='attack';}
 document.addEventListener('change',e=>{
  const x=e.target;
  switch(x.name){
+ case 'mapChoice': selectedMap=x.value;break;
  case 'source': sourceAsset=x.value;if(actionKey==='refit')buyProfile='';mainTurn();break;
  case 'target':if(x.closest('form[data-kind="attack"]')){defTarget=x.value;mainTurn();}break;
  case 'rival':defFaction=x.value;defTarget='';mainTurn();break;

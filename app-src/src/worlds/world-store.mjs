@@ -20,6 +20,7 @@ export function save(storage,s,expected=null,id=makeId){
  const stale=storage.getItem(prefix+state.id);
  if(stale&&JSON.parse(stale).rev!==expected){
   state={...state,id:id(),name:(state.name||'Unnamed world').slice(0,101)+' · conflicted copy'};
+  delete state.sectorBinding;
   conflict=true;
  }
  const rev=id(),at=Date.now();
@@ -28,5 +29,5 @@ export function save(storage,s,expected=null,id=makeId){
 }
 export function importCopy(json,id){
  if(typeof json!=='string'||json.length>1500000)throw Error('Backup file is too large.');
- return {...readDraft(JSON.parse(json)),id};
+ const copy={...readDraft(JSON.parse(json)),id};delete copy.sectorBinding;return copy;
 }
