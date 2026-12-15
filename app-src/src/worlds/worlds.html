@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>World &amp; Adventure Generator Beta · Sector Workshop</title><meta name="description" content="Turn two world tags into a playable SWN Revised job."><link rel="stylesheet" href="hub.css"><link rel="stylesheet" href="factions.css"><link rel="stylesheet" href="worlds.css"><script type="module" src="worlds.mjs"></script></head>
 <body><a class="skip" href="#main">Skip to generator</a><header class="topbar"><div class="wrap bar"><a class="brand" href="index.html"><span class="mark" aria-hidden="true">✧</span><span>Owl’s Nest <small>SECTOR WORKSHOP</small></span></a><nav aria-label="Navigation"><a href="index.html#tools">Tools</a><a href="changelog.html#world-generator">Change log</a><a href="resources.html">Resources</a></nav></div></header>
-<main id="main" class="wrap"><div class="intro"><div><p class="eyebrow">GM PREP · SWN REVISED</p><h1>World &amp; Adventure Generator</h1><p class="hero-copy">Two tags for the world. One job the crew can take.</p></div><span class="badge">Beta 0.1</span></div>
+<main id="main" class="wrap"><div class="intro"><div><p class="eyebrow">GM PREP · SWN REVISED</p><h1>World &amp; Adventure Generator</h1><p class="hero-copy">Two tags for the world. One job the crew can take.</p></div><span class="badge">Beta 0.1.1</span></div>
 <div class="card toolbar"><label>Saved worlds <select id="saved"></select></label><div class="buttons"><button id="new" type="button">New world</button><button id="example" type="button">Try example</button><button id="import" type="button">Import backup</button><input id="file" type="file" accept=".json,application/json" hidden></div></div>
 <p id="status" class="message" role="status" aria-live="polite"></p>
 <div class="desk-layout"><div class="stack">
@@ -25,6 +25,12 @@
 <details open class="card panel"><summary>Player briefing</summary><p class="hint">Only the text in this box is exported. The starter pitch copies the title, world, objective, and reward for you to review. It never copies the tags, rival, complications, incident, or GM notes.</p>
 <label>Public briefing <textarea data-text="brief" maxlength="6000" rows="7" placeholder="Write exactly what the players should know."></textarea></label>
 <div class="buttons output"><button id="starter" type="button">Insert starter pitch</button><button id="player" class="primary" type="button">Download player briefing</button></div>
+<div class="share-box"><p class="hint">A shared link contains a snapshot of this briefing. Anyone with the link can read it. Edits do not change links you already sent.</p>
+<button id="makeLink" type="button">Create player link</button>
+<div id="shareResult" hidden>
+<label>Player link <input id="shareUrl" type="url" readonly autocomplete="off" spellcheck="false"></label>
+<div class="buttons output"><button id="copyLink" type="button">Copy player link</button><a id="previewLink" class="button quiet" target="_blank" rel="noopener noreferrer">Open player page</a></div>
+</div><p id="shareStatus" class="hint" role="status" aria-live="polite"></p></div>
 </details></aside></div></main>
 <dialog id="help"><h2 id="help-title"></h2><p class="eyebrow" id="help-page"></p><p id="help-copy"></p><form method="dialog"><button autofocus>Close</button></form></dialog>
 <dialog id="physical"><form id="physical-form"><h2>Enter physical dice</h2><p class="hint">Enter each face, not the sum. For d100, use 1–100 or write 00 for 100.</p><div id="diceRows"></div><p id="diceError" class="message error" role="status"></p><div class="buttons"><button class="primary" type="submit">Record dice</button><button id="cancel" type="button">Cancel</button></div></form></dialog>

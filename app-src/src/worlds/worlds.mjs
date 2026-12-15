@@ -1,3 +1,4 @@
+import {briefingFragment} from './briefing-share.mjs';
 import {tags,stats,job} from './world-data.mjs';
 import {fields,worldFields,jobFields,newDraft,spec,apply,diceFor,randomRolls,worldHooks,warnings,outline,playerText,gmText,publicPitch} from './world-engine.mjs';
 import {makeId,readSaved,save,importCopy} from './world-store.mjs';
@@ -7,7 +8,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const storage=localStorage;
 let saved=readSaved(storage)[0]??null;
 let s=saved?.state??newDraft(makeId());
-let pending=null;
+let pending=null, linkBrief=null;
 const dialog=$('physical');
 const helps={
  tags:['Two world tags','132','Choose or roll two distinct tags. The tag names and d100 numbers match the core book. The brief hooks here are original prompts for combining the tags.'],
@@ -20,6 +21,7 @@ function store(next,msg,refresh=true){
  const r=save(storage,next,saved?.state.id===next.id?saved.rev:null);
  s=r.state;saved=r;
  if(msg||r.conflict)status(r.conflict?'This draft changed in another tab. Your edits are in a separate copy.':msg);
+ invalidateLink();
  if(refresh||r.conflict)render();else{summaries();updateSaved();}
 }
 function updateSaved(){
@@ -54,7 +56,7 @@ function summaries(){
  $('worldAlerts').innerHTML=warnings(s).map(m=>'<p class="inline-note hint">'+esc(m)+'</p>').join('');
 }
 function render(){
- updateSaved();$('worldRows').innerHTML=worldFields.map(row).join('');$('jobRows').innerHTML=jobFields.map(row).join('');
+ invalidateLink();updateSaved();$('worldRows').innerHTML=worldFields.map(row).join('');$('jobRows').innerHTML=jobFields.map(row).join('');
  for(const el of document.querySelectorAll('[data-text]'))setValue(el,s[el.dataset.text]);
  summaries();
 }
@@ -131,4 +133,31 @@ $('starter').onclick=()=>{
  try{store(apply(s,{type:'text',key:'brief',value:[s.brief.trim(),pitch].filter(Boolean).join('\n\n')}),'Starter pitch inserted for review.');document.querySelector('[data-text="brief"]').focus();}catch(e){status(e.message,true);}
 };
 $('player').onclick=()=>{if(!s.brief.trim()){status('Write or insert a player briefing first.',true);return;}download('SWN player job briefing.txt',playerText(s),'text/plain');};
+function shareStatus(text,err=false){
+ $('shareStatus').textContent=text;$('shareStatus').classList.toggle('error',err);
+}
+function invalidateLink(){
+ if(linkBrief===null||linkBrief===s.brief.trim())return;
+ linkBrief=null;$('shareResult').hidden=true;$('shareUrl').value='';$('previewLink').removeAttribute('href');
+ shareStatus('Briefing changed. Create a new link to share this version.');
+}
+$('makeLink').onclick=()=>{
+ try{
+  const u=new URL('./player-briefing.html',location.href);
+  u.hash=briefingFragment(s.brief);
+  linkBrief=s.brief.trim();$('shareUrl').value=u.href;$('previewLink').href=u.href;
+  $('shareResult').hidden=false;
+  shareStatus(u.href.length>1950?'Link ready. Some chat apps may not accept a link this long; share the text file if needed.':'Link ready. Open the player page to review it, then copy the link.');
+ }catch(e){shareStatus(e.message,true);}
+};
+$('shareUrl').onclick=()=>$('shareUrl').select();
+$('copyLink').onclick=async()=>{
+ const text=$('shareUrl').value;if(!text||linkBrief!==s.brief.trim())return;
+ try{
+  await navigator.clipboard.writeText(text);
+  if($('shareUrl').value===text)shareStatus('Player link copied.');
+ }catch{
+  if($('shareUrl').value===text){$('shareUrl').focus();$('shareUrl').select();shareStatus('Link selected. Press Ctrl+C or Command+C to copy.');}
+ }
+};
 render();

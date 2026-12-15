@@ -35,6 +35,6 @@ for(const name of ['factions.html','factions.css','factions.mjs','faction-engine
  fs.copyFileSync(path.join(root,'src','factions',name),path.join(hub,name));
 }
 
-for(const name of ['worlds.html','worlds.css','worlds.mjs','world-data.mjs','world-engine.mjs','world-store.mjs']){
+for(const name of ['worlds.html','worlds.css','worlds.mjs','world-data.mjs','world-engine.mjs','world-store.mjs','briefing-share.mjs','briefing.css','player-briefing.html','player-briefing.mjs']){
  fs.copyFileSync(path.join(root,'src','worlds',name),path.join(hub,name));
 }

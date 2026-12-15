@@ -14,3 +14,8 @@
 .locator-label{font-weight:670}
 #worldAlerts:empty{display:none}#worldAlerts .inline-note{margin-bottom:.7rem}
 @media(max-width:560px){.roll-row{grid-template-columns:minmax(0,1fr) auto}.roll-row .value{grid-column:1/-1;grid-row:2}.roll-row .anchor{grid-column:1/-1}.roll-row .controls{grid-column:2;grid-row:1}}
+
+.share-box{border-top:1px solid #345167;margin-top:1rem;padding-top:.6rem}
+#shareResult{margin-top:.65rem}
+#shareStatus:empty{display:none}
+#shareStatus.error{color:#ffc7a2}
